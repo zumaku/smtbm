@@ -12,9 +12,9 @@ Sistem ini adalah sistem IoT untuk monitoring kelayakan sebuah tanah untuk dijad
 ### Alat
 
 - ESP32
-- Sensor pH tanah + Data Measurement System (DMS)
-- Sensor Kelembapan Tanah YL-69
-- Sensor Suhu DHT22
+- Sensor pH tanah + Data Measurement System (DMS) (Pin Analog: GPIO 34, Pin Kontrol: GPIO 14)
+- Sensor Kelembapan Tanah YL-69 (Pin Analog: GPIO 35, Pin Daya VCC: GPIO 26 untuk power-cycling)
+- Sensor Suhu DHT22 (Pin Data: GPIO 4)
 
 ### Website
 

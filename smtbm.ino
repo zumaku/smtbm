@@ -10,6 +10,7 @@
 #define PIN_PH_TANAH    34  // Kabel Biru/Hijau DMS -> Pin ADC1 ESP32
 #define PIN_DMS         14  // Kabel Ungu/Kuning DMS -> Pin kontrol digital (Active-LOW)
 #define PIN_YL69        35  // Pin analog sensor kelembapan tanah YL-69 (ADC1)
+#define PIN_YL69_POWER  26  // Pin digital pengontrol daya VCC sensor YL-69 (mencegah polarisasi & interferensi pH)
 #define PIN_DHT         4   // Pin data sensor DHT22
 #define DHT_TYPE        DHT22
 
@@ -44,6 +45,9 @@ void koneksi_wifi() {
 }
 
 void hitung_ph() {
+  // Pastikan sensor YL-69 mati total agar tidak ada arus bocor ke tanah saat ukur pH
+  digitalWrite(PIN_YL69_POWER, LOW);
+
   analogReadResolution(10);        // Skala 10-bit (0 - 1023)
   digitalWrite(PIN_DMS, LOW);      // Aktifkan DMS (capture)
   delay(10000);                    // Tunggu 10 detik
@@ -68,7 +72,15 @@ void hitung_ph() {
 
 void baca_kelembapan_tanah() {
   analogReadResolution(12); // Skala 12-bit (0 - 4095)
+
+  // Beri daya ke YL-69 hanya sesaat saat akan dibaca (mencegah polarisasi dan korosi probe)
+  digitalWrite(PIN_YL69_POWER, HIGH);
+  delay(100); // Waktu stabilisasi tegangan 100ms
+
   nilai_adc_yl69 = analogRead(PIN_YL69);
+
+  // Matikan kembali daya sensor YL-69 agar tidak menginterferensi pembacaan sensor pH
+  digitalWrite(PIN_YL69_POWER, LOW);
 
   if (nilai_adc_yl69 <= 0 || nilai_adc_yl69 >= 4095) {
     // Indikasi sensor tidak terpasang atau terbuka
@@ -133,6 +145,8 @@ void setup() {
 
   pinMode(PIN_DMS, OUTPUT);
   digitalWrite(PIN_DMS, HIGH);
+  pinMode(PIN_YL69_POWER, OUTPUT);
+  digitalWrite(PIN_YL69_POWER, LOW);
   pinMode(PIN_PH_TANAH, INPUT);
   pinMode(PIN_YL69, INPUT);
 
