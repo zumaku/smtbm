@@ -17,7 +17,12 @@
 // Kalibrasi ADC YL-69 (12-bit: 0 - 4095)
 // Sesuaikan dengan nilai ADC saat sensor kering di udara dan saat tercelup air
 #define YL69_ADC_KERING 4095
-#define YL69_ADC_BASAH  1500
+#define YL69_ADC_BASAH  720
+
+// Ambang kestabilan sensor (Auto-Hold)
+#define PH_ADC_MIN_TANCAP 50  // Di bawah ini berarti probe pH masih di udara / belum menancap
+#define PH_BATAS_STABIL   1   // Maksimum selisih ADC pH (10-bit) antar siklus (1 ADC ≈ 0.04 pH)
+#define YL69_BATAS_STABIL 25  // Maksimum selisih ADC YL-69 (12-bit) antar siklus (25 ADC ≈ 0.7%)
 
 DHT dht(PIN_DHT, DHT_TYPE);
 
@@ -30,6 +35,27 @@ int nilai_adc_yl69 = 0;
 
 float suhu_udara = NAN;
 float kelembapan_udara = NAN;
+
+// Ambil 10 sampel ADC, urutkan, buang 2 terendah & 2 tertinggi, rata-ratakan 6 nilai tengah
+int baca_adc_trimmed(int pin) {
+  int sampel[10];
+  for (int i = 0; i < 10; i++) {
+    sampel[i] = analogRead(pin);
+    delay(10);
+  }
+  for (int i = 0; i < 9; i++) {
+    for (int j = i + 1; j < 10; j++) {
+      if (sampel[j] < sampel[i]) {
+        int tmp = sampel[i];
+        sampel[i] = sampel[j];
+        sampel[j] = tmp;
+      }
+    }
+  }
+  int total = 0;
+  for (int i = 2; i < 8; i++) total += sampel[i];
+  return total / 6;
+}
 
 void koneksi_wifi() {
   digitalWrite(PIN_LED_BUILTIN, LOW);
@@ -45,56 +71,103 @@ void koneksi_wifi() {
 }
 
 void hitung_ph() {
+  static int adc_sebelumnya = -100;
   // Pastikan sensor YL-69 mati total agar tidak ada arus bocor ke tanah saat ukur pH
   digitalWrite(PIN_YL69_POWER, LOW);
 
   analogReadResolution(10);        // Skala 10-bit (0 - 1023)
-  digitalWrite(PIN_DMS, LOW);      // Aktifkan DMS (capture)
-  delay(10000);                    // Tunggu 10 detik
+  digitalWrite(PIN_DMS, LOW);      // Aktifkan DMS sekali di awal dan biarkan menyala selama mencari titik stabil
+  delay(2000);                     // Warm-up awal DMS 2 detik
 
-  nilai_adc_ph = analogRead(PIN_PH_TANAH);
+  while (true) {
+    nilai_adc_ph = baca_adc_trimmed(PIN_PH_TANAH);
+    // Rumus regresi linier: pH = (m * ADC) + c (wajib disesuaikan dengan kalibrasi tanah Anda)
+    ph_raw = (-0.0386 * nilai_adc_ph) + 16.030;
 
-  // Rumus regresi linier: pH = (m * ADC) + c
-  // Wajib diganti dengan data kalibrasi tanah Anda sendiri.
-  ph_raw = (-0.0386 * nilai_adc_ph) + 16.030;
+    if (nilai_adc_ph < PH_ADC_MIN_TANCAP || ph_raw < 0 || ph_raw > 14) {
+      adc_sebelumnya = -100;
+      Serial.printf("[1/3 pH] ADC: %d | pH Raw: %.2f (Probe di udara / di luar batas, menunggu...)\n", nilai_adc_ph, ph_raw);
+      delay(1000);
+      continue;
+    }
 
-  digitalWrite(PIN_DMS, HIGH);     // Nonaktifkan DMS
-  analogReadResolution(12);        // Kembalikan ke default ESP32
-  delay(3000);                     // Jeda ready
+    bool stabil = (abs(nilai_adc_ph - adc_sebelumnya) <= PH_BATAS_STABIL);
+    adc_sebelumnya = nilai_adc_ph;
 
-  // Validasi rentang pH (0 - 14)
-  if (ph_raw < 0 || ph_raw > 14) {
-    ph_tanah = -1; // -1 menandakan pembacaan tidak valid / di luar batas
-  } else {
-    ph_tanah = ph_raw;
+    if (stabil) {
+      ph_tanah = ph_raw;
+      Serial.printf("[1/3 pH] ADC: %d | pH: %.2f (STABIL)\n", nilai_adc_ph, ph_tanah);
+      break;
+    }
+    Serial.printf("[1/3 pH] ADC: %d | pH Raw: %.2f (Stabilisasi...)\n", nilai_adc_ph, ph_raw);
+    delay(1000); // Cek kembali 1 detik kemudian tanpa mematikan DMS
   }
+
+  digitalWrite(PIN_DMS, HIGH);     // Nonaktifkan DMS setelah dapat nilai stabil
+  analogReadResolution(12);        // Kembalikan ke default ESP32
 }
 
 void baca_kelembapan_tanah() {
+  static int adc_sebelumnya = -1000;
   analogReadResolution(12); // Skala 12-bit (0 - 4095)
 
-  // Beri daya ke YL-69 hanya sesaat saat akan dibaca (mencegah polarisasi dan korosi probe)
-  digitalWrite(PIN_YL69_POWER, HIGH);
-  delay(100); // Waktu stabilisasi tegangan 100ms
+  while (true) {
+    // Beri daya ke YL-69 hanya sesaat saat akan dibaca (mencegah polarisasi dan korosi probe)
+    digitalWrite(PIN_YL69_POWER, HIGH);
+    delay(50); // Waktu stabilisasi tegangan 50ms
+    nilai_adc_yl69 = baca_adc_trimmed(PIN_YL69);
+    digitalWrite(PIN_YL69_POWER, LOW);
 
-  nilai_adc_yl69 = analogRead(PIN_YL69);
+    if (nilai_adc_yl69 <= 0 || nilai_adc_yl69 >= 4095) {
+      adc_sebelumnya = -1000;
+      Serial.printf("[2/3 Tanah] ADC: %d (Sensor belum menancap, menunggu...)\n", nilai_adc_yl69);
+      delay(1000);
+      continue;
+    }
 
-  // Matikan kembali daya sensor YL-69 agar tidak menginterferensi pembacaan sensor pH
-  digitalWrite(PIN_YL69_POWER, LOW);
+    float persen = (float)(YL69_ADC_KERING - nilai_adc_yl69) * 100.0f / (float)(YL69_ADC_KERING - YL69_ADC_BASAH);
+    persen = constrain(persen, 0.0f, 100.0f);
 
-  if (nilai_adc_yl69 <= 0 || nilai_adc_yl69 >= 4095) {
-    // Indikasi sensor tidak terpasang atau terbuka
-    kelembapan_tanah = -1;
-    return;
+    bool stabil = (abs(nilai_adc_yl69 - adc_sebelumnya) <= YL69_BATAS_STABIL);
+    adc_sebelumnya = nilai_adc_yl69;
+
+    if (stabil) {
+      kelembapan_tanah = persen;
+      Serial.printf("[2/3 Tanah] ADC: %d | Kelembapan: %.2f%% (STABIL)\n", nilai_adc_yl69, kelembapan_tanah);
+      break;
+    }
+    Serial.printf("[2/3 Tanah] ADC: %d | Kelembapan: %.2f%% (Stabilisasi...)\n", nilai_adc_yl69, persen);
+    delay(300);
   }
-
-  float persen = (float)(YL69_ADC_KERING - nilai_adc_yl69) * 100.0f / (float)(YL69_ADC_KERING - YL69_ADC_BASAH);
-  kelembapan_tanah = constrain(persen, 0.0f, 100.0f);
 }
 
 void baca_dht() {
-  kelembapan_udara = dht.readHumidity();
-  suhu_udara = dht.readTemperature();
+  static float suhu_sebelumnya = NAN;
+  static float hum_sebelumnya = NAN;
+
+  while (true) {
+    float h = dht.readHumidity();
+    float t = dht.readTemperature();
+
+    if (isnan(h) || isnan(t)) {
+      Serial.println("[3/3 Udara] Gagal membaca DHT22, mengulang...");
+      delay(2000);
+      continue;
+    }
+
+    bool stabil = (!isnan(suhu_sebelumnya) && fabs(t - suhu_sebelumnya) <= 0.3f && fabs(h - hum_sebelumnya) <= 1.0f);
+    suhu_sebelumnya = t;
+    hum_sebelumnya = h;
+
+    if (stabil) {
+      kelembapan_udara = h;
+      suhu_udara = t;
+      Serial.printf("[3/3 Udara] Kelembapan: %.2f%% | Suhu: %.2f C (STABIL)\n", kelembapan_udara, suhu_udara);
+      break;
+    }
+    Serial.printf("[3/3 Udara] Kelembapan: %.2f%% | Suhu: %.2f C (Stabilisasi...)\n", h, t);
+    delay(2000);
+  }
 }
 
 String buat_field_double(float nilai, bool valid) {
@@ -161,10 +234,10 @@ void loop() {
   baca_dht();
 
   Serial.printf(
-    "ADC pH: %d | pH Raw: %.2f | pH: %.2f | Tanah: %.2f%% (ADC: %d) | Udara: %.2f%% | Suhu: %.2f C\n",
-    nilai_adc_ph, ph_raw, ph_tanah, kelembapan_tanah, nilai_adc_yl69, kelembapan_udara, suhu_udara
+    "[SIAP KIRIM] ADC pH: %d | pH: %.2f | Tanah: %.2f%% (ADC: %d) | Udara: %.2f%% | Suhu: %.2f C\n",
+    nilai_adc_ph, ph_tanah, kelembapan_tanah, nilai_adc_yl69, kelembapan_udara, suhu_udara
   );
 
   kirim_firestore();
-  delay(3000); // Delay pembacaan 3 detik sesuai spesifikasi
+  delay(1000); // Delay pembacaan 3 detik sesuai spesifikasi
 }
