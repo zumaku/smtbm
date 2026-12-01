@@ -1,52 +1,8 @@
-# Dependencies
-node_modules/
-web/node_modules/
-.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# Next.js & Build Outputs
-.next/
-web/.next/
-out/
-web/out/
-build/
-web/build/
-dist/
-web/dist/
-
-# Testing
-coverage/
-web/coverage/
-
 # Environment Variables & Secrets
 .env
 .env.*
 !.env.example
-web/.env
-web/.env.*
-!web/.env.example
 credential.h
-
-# Vercel
-.vercel
-web/.vercel
-
-# TypeScript
-*.tsbuildinfo
-next-env.d.ts
-web/next-env.d.ts
-
-# Logs & Debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-*.log
 
 # Arduino / ESP32 / PlatformIO
 .pio/
@@ -64,3 +20,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Logs
+*.log

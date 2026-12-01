@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SMTBM Web Dashboard
 
-## Getting Started
+Website monitoring IoT Sistem Monitoring Tanah Batu Merah (SMTBM) berbasis HTML5, CSS3, dan JavaScript murni (Vanilla).
 
-First, run the development server:
+## Fitur Utama
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Real-Time Data Display**: Membaca data pH tanah, kelembapan tanah, suhu udara, dan kelembapan udara langsung dari Firebase Firestore REST API secara otomatis setiap 3 detik.
+- **Kondisi Kelayakan Otomatis**:
+  - Rentang standar kelembapan tanah: `20% - 30%`
+  - Rentang standar pH tanah: `6.0 - 7.0`
+  - Menampilkan status **Ideal ("Sesuai Rentang Standar")** jika kedua parameter berada dalam rentang standar.
+  - Menampilkan status **Tidak Ideal ("Tidak Sesuai Rentang Standar")** jika berada di luar rentang standar.
+  - Menampilkan **NaN** jika data sensor null / tidak valid.
+- **Grafik Tren Line Chart**: Menggunakan Chart.js untuk menampilkan grafik waktu nyata bagi masing-masing sensor dengan tombol filter tampilan.
+- **Riwayat Data & Filter Tanggal**: Pengguna dapat melihat riwayat data hari ini, kemarin, atau memilih tanggal tertentu dengan pemilih tanggal.
+- **Ekspor CSV**: Memungkinkan pengunduhan seluruh log pembacaan sensor ke format `.csv` untuk analisis lanjutan.
+
+## Struktur File
+
+```
+web/
+├── css/
+│   └── style.css          # Styling CSS modern, bersih & responsif
+├── js/
+│   ├── config.js         # Konfigurasi Firestore & ambang batas standar
+│   └── app.js            # Logika aplikasi, fetch data, chart & filter riwayat
+├── index.html            # Halaman utama dashboard
+└── README.md             # Petunjuk penggunaan website
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Cara Menjalankan Secara Lokal
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Cukup buka file `index.html` langsung di browser, atau gunakan web server lokal:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+# Menggunakan Python 3:
+cd web
+python3 -m http.server 8000
+```
+Lalu buka `http://localhost:8000` pada browser Anda.
 
-## Learn More
+## Deployment ke GitHub Pages
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Website ini siap di-deploy langsung ke GitHub Pages via GitHub Actions (workflow otomatis sudah disediakan di `.github/workflows/deploy-pages.yml`).

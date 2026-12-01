@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualisasi 3D Sistem Sensor Tanah IoT</title>
+    <!-- Tailwind CSS untuk antarmuka kontrol minimalis dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        /* Gaya label 3D melayang */
+        .floating-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: opacity 0.25s ease, transform 0.2s ease;
+            z-index: 15;
+        }
+        .floating-label:hover {
+            transform: translate(-50%, -108%) scale(1.04);
+        }
+        .label-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        /* Animasi halus untuk panel info */
+        .fade-slide {
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+    </style>
+
+    <!-- Import Map untuk Three.js dan OrbitControls via CDN ES Modules -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body class="bg-white text-slate-800">
+
+    <!-- Wadah Canvas Three.js -->
+    <div id="canvas-container"></div>
+
+    <!-- Wadah Label Komponen 3D -->
+    <div id="labels-container" class="fixed inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+    <!-- Header Judul Minimalis (Kiri Atas) -->
+    <header class="fixed top-4 left-4 z-20 pointer-events-none max-w-xs sm:max-w-sm">
+        <div class="bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-2xl px-4 py-3 pointer-events-auto">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <h1 class="text-sm sm:text-base font-semibold text-slate-800 tracking-tight">Sistem Sensor Tanah IoT</h1>
+            </div>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Geser untuk memutar, gulir untuk zoom, atau klik komponen untuk melihat detail.
+            </p>
+        </div>
+    </header>
+
+    <!-- Kartu Detail Komponen saat Diklik (Kanan Atas) -->
+    <aside id="info-card" class="fixed top-4 right-4 z-30 w-72 sm:w-80 bg-white/90 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-2xl p-4 opacity-0 pointer-events-none translate-y-2 fade-slide">
+        <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <span id="info-dot" class="w-3 h-3 rounded-full bg-sky-500"></span>
+                <h2 id="info-title" class="text-sm font-semibold text-slate-800">Nama Komponen</h2>
+            </div>
+            <button id="btn-close-info" aria-label="Tutup informasi" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+        <p id="info-desc" class="text-xs text-slate-600 mt-2 leading-relaxed"></p>
+        <div id="info-wires" class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5"></div>
+    </aside>
+
+    <!-- Panel Kontrol Interaktif (Bawah Tengah) -->
+    <nav aria-label="Kontrol 3D" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[94vw] sm:w-auto max-w-3xl">
+        <div class="bg-white/85 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-2xl px-3 py-2.5 flex flex-wrap items-center justify-center gap-2">
+            <!-- Preset Kamera -->
+            <div class="flex items-center bg-slate-100/90 p-1 rounded-xl gap-1">
+                <button data-cam="iso" class="cam-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-white text-slate-900 shadow-sm transition-all">
+                    Isometrik
+                </button>
+                <button data-cam="front" class="cam-btn px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                    Depan
+                </button>
+                <button data-cam="top" class="cam-btn px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                    Atas
+                </button>
+            </div>
+
+            <div class="hidden sm:block w-px h-6 bg-slate-200"></div>
+
+            <!-- Toggle Fitur -->
+            <div class="flex flex-wrap items-center justify-center gap-1.5">
+                <button id="toggle-xray" aria-pressed="true" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-all flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                    Transparansi Tanah
+                </button>
+
+                <button id="toggle-anim" aria-pressed="true" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    Animasi
+                </button>
+
+                <button id="toggle-labels" aria-pressed="false" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+                    Label Komponen
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // =========================================================================
+        // 1. STATE APLIKASI & DATA KOMPONEN
+        // =========================================================================
+        const appState = {
+            soilTransparent: true,
+            animationEnabled: true,
+            labelsVisible: false,
+            targetCamPos: null,
+            targetControlsLookAt: null,
+            isTransitioningCam: false
+        };
+
+        const componentMetadata = {
+            probe: {
+                title: 'Sensor Probe Logam (Level & Suhu)',
+                color: '#f97316',
+                desc: 'Kotak housing tahan air dengan kuping pemasangan dan batang probe logam perak yang menembus genangan air hingga lapisan dalam tanah basah untuk membaca suhu/level air.',
+                wires: [
+                    { label: 'Hitam (GND)', bg: '#222222', text: '#ffffff' },
+                    { label: 'Oranye (Sinyal/VCC)', bg: '#e87d2e', text: '#ffffff' }
+                ],
+                anchor: new THREE.Vector3(-0.95, 2.75, 1.45)
+            },
+            moisture: {
+                title: 'Sensor Kelembapan Tanah',
+                color: '#7b5cd6',
+                desc: 'Sensor garpu dua cabang (2-prong) berlapis emas yang tertancap di tepi genangan air untuk mendeteksi kadar kelembapan tanah secara real-time.',
+                wires: [
+                    { label: 'Ungu (AO/DO)', bg: '#7b5cd6', text: '#ffffff' },
+                    { label: 'Biru (VCC/GND)', bg: '#4a90e2', text: '#ffffff' }
+                ],
+                anchor: new THREE.Vector3(0.65, 1.35, 2.05)
+            },
+            dht22: {
+                title: 'Sensor Udara DHT22',
+                color: '#ef4444',
+                desc: 'Modul sensor suhu dan kelembapan udara digital berwarna putih dengan kisi ventilasi, terpasang tegak di atas area tanah kering.',
+                wires: [
+                    { label: 'Merah (VCC)', bg: '#d94343', text: '#ffffff' },
+                    { label: 'Kuning (Data)', bg: '#f2c94c', text: '#1e293b' },
+                    { label: 'Hitam (GND)', bg: '#222222', text: '#ffffff' }
+                ],
+                anchor: new THREE.Vector3(-0.55, 2.45, -2.05)
+            },
+            enclosure: {
+                title: 'Kotak Kontrol Utama (Enclosure)',
+                color: '#334155',
+                desc: 'Kotak proyek hitam matte tempat mikrokontroler berada. Seluruh 7 kabel dari ketiga sensor bermuara rapi ke port sisi kiri-depan kotak ini.',
+                wires: [
+                    { label: '7 Jalur Kabel Terhubung', bg: '#334155', text: '#ffffff' }
+                ],
+                anchor: new THREE.Vector3(1.65, 1.25, -1.05)
+            },
+            puddle: {
+                title: 'Genangan Air & Tanah Basah',
+                color: '#38bdf8',
+                desc: 'Zona irigasi aktif dengan genangan air dangkal, kelembapan tinggi, dan pertumbuhan rumput hijau dibandingkan zona tanah kering di sisi kanan-belakang.',
+                wires: [
+                    { label: 'Zona Basah (Kiri-Depan)', bg: '#6b4c35', text: '#ffffff' },
+                    { label: 'Zona Kering (Kanan-Belakang)', bg: '#d2a679', text: '#1e293b' }
+                ],
+                anchor: new THREE.Vector3(-0.3, 0.25, 0.75)
+            }
+        };
+
+        // Referensi global scene
+        let scene, camera, renderer, controls;
+        let soilMaterials = [];
+        let soilMesh;
+        let puddleMesh, puddleBasePositions, rippleRing;
+        const droplets = [];
+        const grassTufts = [];
+        const interactiveRoots = [];
+        const labelElements = [];
+        const clock = new THREE.Clock();
+
+        // =========================================================================
+        // 2. GENERATOR TEKSTUR PROSEDURAL TANAH (CANVAS TEXTURE)
+        // =========================================================================
+        function createSoilTexture(type) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Helper menggambar kerikil kecil halus
+            const drawPebbles = (xMin, xMax, yMin, yMax, count, colors) => {
+                // Gunakan PRNG deterministik sederhana agar konsisten
+                let seed = (type.charCodeAt(0) * 137 + xMin + yMin) % 997;
+                const rand = () => {
+                    seed = (seed * 16807) % 2147483647;
+                    return (seed - 1) / 2147483646;
+                };
+                for (let i = 0; i < count; i++) {
+                    const px = xMin + rand() * (xMax - xMin);
+                    const py = yMin + rand() * (yMax - yMin);
+                    const rx = 3 + rand() * 8;
+                    const ry = rx * (0.65 + rand() * 0.45);
+                    ctx.fillStyle = colors[Math.floor(rand() * colors.length)];
+                    ctx.beginPath();
+                    ctx.ellipse(px, py, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            };
+
+            if (type === 'top') {
+                // Permukaan atas: dasar tanah kering (kanan-belakang), area basah (kiri-depan)
+                // Di BoxGeometry top face (+Y): u=0..1 adalah x=-3..+3, v=0..1 adalah z=-3..+3
+                ctx.fillStyle = '#d2a679';
+                ctx.fillRect(0, 0, 512, 512);
+
+                // Sedikit variasi tekstur tanah kering
+                drawPebbles(0, 512, 0, 512, 45, ['#c79a6d', '#dab186', '#bd8f61']);
+
+                // Area tanah basah (kiri-depan: x kecil dan z besar)
+                ctx.fillStyle = '#6b4c35';
+                ctx.beginPath();
+                ctx.moveTo(0, 512); // (-3, +3)
+                ctx.lineTo(0, 140); // (-3, z=-1.35)
+                ctx.bezierCurveTo(130, 145, 195, 225, 290, 265);
+                ctx.bezierCurveTo(375, 300, 445, 330, 512, 335); // bertemu sisi +X di z=+0.92
+                ctx.lineTo(512, 512); // (+3, +3)
+                ctx.closePath();
+                ctx.fill();
+
+                // Tekstur lembut di tanah basah
+                ctx.save();
+                ctx.clip();
+                drawPebbles(0, 512, 130, 512, 55, ['#5c402c', '#76553c', '#523826']);
+                ctx.restore();
+            } else if (type === 'frontLeft') {
+                // Sisi +Z (kiri-depan): seluruhnya tanah basah dengan 4 lapisan organik
+                const layers = [
+                    { color: '#6b4c35', y: 0 },
+                    { color: '#593d2a', y: 120 },
+                    { color: '#4a3121', y: 265 },
+                    { color: '#3b2619', y: 395 }
+                ];
+                layers.forEach((layer, idx) => {
+                    ctx.fillStyle = layer.color;
+                    ctx.beginPath();
+                    ctx.moveTo(0, layer.y);
+                    for (let x = 0; x <= 512; x += 32) {
+                        const wave = idx === 0 ? 0 : Math.sin(x * 0.018 + idx * 1.4) * 14 + Math.cos(x * 0.035) * 6;
+                        ctx.lineTo(x, layer.y + wave);
+                    }
+                    ctx.lineTo(512, 512);
+                    ctx.lineTo(0, 512);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+                drawPebbles(20, 492, 60, 480, 42, ['#3a2518', '#4f3524', '#7a5a42', '#2e1c12']);
+            } else if (type === 'frontRight') {
+                // Sisi +X (kanan-depan): u=0 adalah z=+3 (kiri/depan), u=512 adalah z=-3 (kanan/belakang)
+                // Bagian kanan adalah tanah kering 4 lapisan
+                const dryLayers = [
+                    { color: '#d2a679', y: 0 },
+                    { color: '#c49668', y: 110 },
+                    { color: '#b08256', y: 250 },
+                    { color: '#966b43', y: 385 }
+                ];
+                dryLayers.forEach((layer, idx) => {
+                    ctx.fillStyle = layer.color;
+                    ctx.beginPath();
+                    ctx.moveTo(0, layer.y);
+                    for (let x = 0; x <= 512; x += 32) {
+                        const wave = idx === 0 ? 0 : Math.sin(x * 0.015 + idx * 1.7) * 13;
+                        ctx.lineTo(x, layer.y + wave);
+                    }
+                    ctx.lineTo(512, 512);
+                    ctx.lineTo(0, 512);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+                drawPebbles(160, 495, 50, 485, 36, ['#855c37', '#a6794f', '#6e4a2b', '#ba8c5f']);
+
+                // Area potongan tanah basah yang merembes di sisi kiri wajah +X (u=0..185)
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(177, 0); // cocok dengan batas z=+0.92 pada top face (512 - 335 = 177)
+                ctx.bezierCurveTo(155, 130, 140, 290, 88, 395);
+                ctx.bezierCurveTo(55, 455, 25, 485, 0, 500);
+                ctx.closePath();
+                ctx.clip();
+
+                const wetLayers = [
+                    { color: '#6b4c35', y: 0 },
+                    { color: '#593d2a', y: 120 },
+                    { color: '#4a3121', y: 265 },
+                    { color: '#3b2619', y: 395 }
+                ];
+                wetLayers.forEach((layer, idx) => {
+                    ctx.fillStyle = layer.color;
+                    ctx.beginPath();
+                    ctx.moveTo(0, layer.y);
+                    for (let x = 0; x <= 220; x += 22) {
+                        const wave = idx === 0 ? 0 : Math.sin(x * 0.025 + idx) * 10;
+                        ctx.lineTo(x, layer.y + wave);
+                    }
+                    ctx.lineTo(220, 512);
+                    ctx.lineTo(0, 512);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+                drawPebbles(12, 165, 50, 460, 24, ['#3a2518', '#4f3524', '#7a5a42']);
+                ctx.restore();
+            } else if (type === 'backRight') {
+                // Sisi -Z (belakang-kanan): seluruhnya tanah kering
+                const dryLayers = [
+                    { color: '#d2a679', y: 0 },
+                    { color: '#c49668', y: 110 },
+                    { color: '#b08256', y: 250 },
+                    { color: '#966b43', y: 385 }
+                ];
+                dryLayers.forEach((layer, idx) => {
+                    ctx.fillStyle = layer.color;
+                    ctx.fillRect(0, layer.y, 512, 512 - layer.y);
+                });
+                drawPebbles(20, 490, 50, 480, 34, ['#855c37', '#a6794f', '#6e4a2b']);
+            } else if (type === 'backLeft') {
+                // Sisi -X (belakang-kiri): kiri (-Z) tanah kering, kanan (+Z) tanah basah
+                const dryLayers = [
+                    { color: '#d2a679', y: 0 },
+                    { color: '#c49668', y: 110 },
+                    { color: '#b08256', y: 250 },
+                    { color: '#966b43', y: 385 }
+                ];
+                dryLayers.forEach((layer) => {
+                    ctx.fillStyle = layer.color;
+                    ctx.fillRect(0, layer.y, 512, 512 - layer.y);
+                });
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(140, 0);
+                ctx.lineTo(512, 0);
+                ctx.lineTo(512, 512);
+                ctx.lineTo(210, 512);
+                ctx.bezierCurveTo(160, 360, 145, 180, 140, 0);
+                ctx.closePath();
+                ctx.clip();
+                const wetLayers = [
+                    { color: '#6b4c35', y: 0 },
+                    { color: '#593d2a', y: 120 },
+                    { color: '#4a3121', y: 265 },
+                    { color: '#3b2619', y: 395 }
+                ];
+                wetLayers.forEach((layer) => {
+                    ctx.fillStyle = layer.color;
+                    ctx.fillRect(100, layer.y, 412, 512 - layer.y);
+                });
+                ctx.restore();
+                drawPebbles(20, 490, 50, 480, 34, ['#4f3524', '#855c37', '#3b2619']);
+            } else {
+                // Sisi bawah (-Y)
+                ctx.fillStyle = '#4a3121';
+                ctx.fillRect(0, 0, 512, 512);
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        // =========================================================================
+        // 3. HELPER GEOMETRI MEMBULAT & KABEL
+        // =========================================================================
+        function createRoundedRectShape(width, height, radius) {
+            const shape = new THREE.Shape();
+            const x = -width / 2;
+            const y = -height / 2;
+            shape.moveTo(x + radius, y);
+            shape.lineTo(x + width - radius, y);
+            shape.quadraticCurveTo(x + width, y, x + width, y + radius);
+            shape.lineTo(x + width, y + height - radius);
+            shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            shape.lineTo(x + radius, y + height);
+            shape.quadraticCurveTo(x, y + height, x, y + height - radius);
+            shape.lineTo(x, y + radius);
+            shape.quadraticCurveTo(x, y, x + radius, y);
+            return shape;
+        }
+
+        function createWire(points, colorHex, radius = 0.028) {
+            const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.5);
+            const geo = new THREE.TubeGeometry(curve, 52, radius, 10, false);
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: 0.45,
+                metalness: 0.08
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return mesh;
+        }
+
+        function tagInteractive(group, key) {
+            group.userData.componentKey = key;
+            group.traverse((child) => {
+                if (child.isMesh) {
+                    child.userData.componentKey = key;
+                }
+            });
+            interactiveRoots.push(group);
+        }
+
+        // =========================================================================
+        // 4. MEMBANGUN ELEMEN-ELEMEN 3D
+        // =========================================================================
+
+        // 4A. Blok Tanah Cutaway, Genangan Air, Tetesan Air & Rumput
+        function buildSoilAndEnvironment() {
+            const envGroup = new THREE.Group();
+
+            // 1) Blok Tanah 6 x 2.4 x 6 (permukaan atas di y = 0)
+            const faceKeys = ['frontRight', 'backLeft', 'top', 'bottom', 'frontLeft', 'backRight'];
+            soilMaterials = faceKeys.map((key) => {
+                return new THREE.MeshStandardMaterial({
+                    map: createSoilTexture(key),
+                    roughness: 0.92,
+                    metalness: 0.02,
+                    transparent: appState.soilTransparent,
+                    opacity: appState.soilTransparent ? 0.72 : 1.0,
+                    depthWrite: !appState.soilTransparent
+                });
+            });
+
+            const soilGeo = new THREE.BoxGeometry(6, 2.4, 6);
+            soilMesh = new THREE.Mesh(soilGeo, soilMaterials);
+            soilMesh.position.set(0, -1.2, 0);
+            soilMesh.receiveShadow = true;
+            soilMesh.castShadow = true;
+            soilMesh.renderOrder = 2;
+            envGroup.add(soilMesh);
+
+            // Kerikil 3D kecil di permukaan potongan depan
+            const pebbleGeo = new THREE.DodecahedronGeometry(0.055, 0);
+            const wetPebbleMat = new THREE.MeshStandardMaterial({ color: '#452e1f', roughness: 0.9 });
+            const dryPebbleMat = new THREE.MeshStandardMaterial({ color: '#8f643e', roughness: 0.9 });
+            const pebbleCoords = [
+                { p: [-1.8, -0.75, 3.01], mat: wetPebbleMat, s: 1.1 },
+                { p: [0.2, -1.45, 3.01], mat: wetPebbleMat, s: 0.9 },
+                { p: [1.9, -0.95, 3.01], mat: wetPebbleMat, s: 1.0 },
+                { p: [3.01, -0.85, 2.1], mat: wetPebbleMat, s: 0.85 },
+                { p: [3.01, -1.25, -0.4], mat: dryPebbleMat, s: 1.15 },
+                { p: [3.01, -0.65, -1.9], mat: dryPebbleMat, s: 0.95 }
+            ];
+            pebbleCoords.forEach((item) => {
+                const m = new THREE.Mesh(pebbleGeo, item.mat);
+                m.position.set(...item.p);
+                m.scale.set(item.s, item.s * 0.7, item.s * 0.5);
+                envGroup.add(m);
+            });
+
+            // 2) Genangan Air (Puddle) di area tanah basah
+            const puddleGroup = new THREE.Group();
+            const puddleShape = new THREE.Shape();
+            puddleShape.moveTo(-1.85, 0.55);
+            puddleShape.bezierCurveTo(-2.15, 1.35, -1.35, 2.35, -0.55, 2.55);
+            puddleShape.bezierCurveTo(0.25, 2.75, 1.05, 2.15, 1.35, 1.45);
+            puddleShape.bezierCurveTo(1.65, 0.75, 1.25, -0.05, 0.45, -0.15);
+            puddleShape.bezierCurveTo(-0.35, -0.25, -1.55, -0.15, -1.85, 0.55);
+
+            // Buat geometri datar ter-subdivisi agar riak air halus
+            const puddleGeo = new THREE.ShapeGeometry(puddleShape, 28);
+            puddleGeo.rotateX(-Math.PI / 2);
+            // ShapeGeometry pada XY setelah rotateX(-PI/2) memetakan +Y shape ke -Z dunia,
+            // jadi kita geser posisinya agar tepat di tanah basah (x sekitar -0.25, z sekitar +1.45)
+            puddleGeo.translate(0.15, 0.025, 2.35);
+
+            puddleBasePositions = new Float32Array(puddleGeo.attributes.position.array);
+            const puddleMat = new THREE.MeshPhysicalMaterial({
+                color: '#89cff0',
+                roughness: 0.15,
+                metalness: 0.05,
+                transmission: 0.25,
+                transparent: true,
+                opacity: 0.82,
+                clearcoat: 0.8,
+                clearcoatRoughness: 0.12
+            });
+
+            puddleMesh = new THREE.Mesh(puddleGeo, puddleMat);
+            puddleMesh.receiveShadow = true;
+            puddleMesh.renderOrder = 3;
+            puddleGroup.add(puddleMesh);
+
+            // Cincin riak halus di sekitar batang probe logam
+            const ringGeo = new THREE.RingGeometry(0.11, 0.17, 32);
+            ringGeo.rotateX(-Math.PI / 2);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: '#e0f4ff',
+                transparent: true,
+                opacity: 0.75,
+                side: THREE.DoubleSide
+            });
+            rippleRing = new THREE.Mesh(ringGeo, ringMat);
+            rippleRing.position.set(-0.95, 0.04, 1.45);
+            rippleRing.renderOrder = 4;
+            puddleGroup.add(rippleRing);
+
+            tagInteractive(puddleGroup, 'puddle');
+            envGroup.add(puddleGroup);
+
+            // 3) Tetesan Air 3D di dekat sensor kelembapan tanah
+            const dropPoints = [];
+            for (let i = 0; i <= 14; i++) {
+                const t = i / 14;
+                const y = (t - 0.5) * 0.22;
+                // Profil tetesan air: membulat di bawah, meruncing ke atas
+                const r = Math.sin(Math.pow(t, 0.65) * Math.PI) * 0.072 * (1 - t * 0.35);
+                dropPoints.push(new THREE.Vector2(Math.max(0.001, r), y));
+            }
+            const dropGeo = new THREE.LatheGeometry(dropPoints, 16);
+            const dropMat = new THREE.MeshPhysicalMaterial({
+                color: '#7ecbf2',
+                roughness: 0.12,
+                metalness: 0.05,
+                clearcoat: 1.0,
+                transparent: true,
+                opacity: 0.92
+            });
+
+            const dropCoords = [
+                { pos: [0.05, 0.22, 2.38], scale: 0.85, phase: 0.0 },
+                { pos: [0.22, 0.16, 2.58], scale: 1.05, phase: 1.4 },
+                { pos: [1.32, 0.28, 1.65], scale: 0.95, phase: 2.8 },
+                { pos: [1.18, 0.18, 1.95], scale: 0.78, phase: 4.1 }
+            ];
+            dropCoords.forEach((d) => {
+                const mesh = new THREE.Mesh(dropGeo, dropMat);
+                mesh.position.set(...d.pos);
+                mesh.scale.setScalar(d.scale);
+                mesh.castShadow = true;
+                mesh.userData = { baseY: d.pos[1], phase: d.phase };
+                droplets.push(mesh);
+                envGroup.add(mesh);
+            });
+
+            // 4) 4 Rumpun Rumput Hijau Minimalis di sisi kiri tanah basah
+            const bladeShape = new THREE.Shape();
+            bladeShape.moveTo(-0.045, 0);
+            bladeShape.quadraticCurveTo(-0.04, 0.22, 0.0, 0.44);
+            bladeShape.quadraticCurveTo(0.04, 0.22, 0.045, 0);
+            bladeShape.closePath();
+
+            const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+                depth: 0.015,
+                bevelEnabled: false
+            });
+
+            const grassMatLight = new THREE.MeshStandardMaterial({ color: '#74a844', roughness: 0.78 });
+            const grassMatDark = new THREE.MeshStandardMaterial({ color: '#5d8a33', roughness: 0.82 });
+
+            const tuftPositions = [
+                { x: -2.25, z: 1.15, s: 1.05 },
+                { x: -1.85, z: 0.45, s: 1.15 },
+                { x: -1.75, z: 1.65, s: 0.85 },
+                { x: -1.25, z: 0.95, s: 0.8 }
+            ];
+
+            tuftPositions.forEach((tp, idx) => {
+                const tuft = new THREE.Group();
+                tuft.position.set(tp.x, 0.0, tp.z);
+                tuft.scale.setScalar(tp.s);
+                tuft.userData = { phase: idx * 1.3 };
+
+                const bladeConfigs = [
+                    { rotY: 0.2, tilt: 0.35, h: 1.05, mat: grassMatLight },
+                    { rotY: 1.5, tilt: 0.45, h: 0.9, mat: grassMatDark },
+                    { rotY: 2.8, tilt: 0.38, h: 1.0, mat: grassMatLight },
+                    { rotY: 4.1, tilt: 0.48, h: 0.82, mat: grassMatDark },
+                    { rotY: 5.3, tilt: 0.28, h: 1.12, mat: grassMatLight }
+                ];
+
+                bladeConfigs.forEach((bc) => {
+                    const blade = new THREE.Mesh(bladeGeo, bc.mat);
+                    blade.rotation.y = bc.rotY;
+                    blade.rotation.x = bc.tilt;
+                    blade.scale.set(1, bc.h, 1);
+                    blade.castShadow = true;
+                    blade.receiveShadow = true;
+                    tuft.add(blade);
+                });
+
+                grassTufts.push(tuft);
+                envGroup.add(tuft);
+            });
+
+            scene.add(envGroup);
+        }
+
+        // 4B. Sensor 1: Probe Logam / Sensor Level & Suhu (Kiri-Tengah)
+        function buildProbeSensor() {
+            const group = new THREE.Group();
+            group.position.set(-0.95, 0, 1.45);
+
+            const blackMatte = new THREE.MeshStandardMaterial({
+                color: '#2a2a2a',
+                roughness: 0.72,
+                metalness: 0.1
+            });
+            const blackDark = new THREE.MeshStandardMaterial({
+                color: '#202020',
+                roughness: 0.75,
+                metalness: 0.12
+            });
+            const silverMetal = new THREE.MeshStandardMaterial({
+                color: '#c0c5ce',
+                roughness: 0.22,
+                metalness: 0.85
+            });
+
+            // Housing utama membulat berdiri vertikal
+            const boxGroup = new THREE.Group();
+            boxGroup.position.set(0, 2.05, 0);
+            boxGroup.rotation.y = Math.PI / 4; // Menghadap rapi ke sudut isometrik
+
+            const bodyShape = createRoundedRectShape(1.0, 1.25, 0.14);
+            const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+                depth: 0.42,
+                bevelEnabled: true,
+                bevelThickness: 0.06,
+                bevelSize: 0.06,
+                bevelSegments: 4
+            });
+            bodyGeo.center();
+            const bodyMesh = new THREE.Mesh(bodyGeo, blackMatte);
+            bodyMesh.castShadow = true;
+            bodyMesh.receiveShadow = true;
+            boxGroup.add(bodyMesh);
+
+            // Panel depan sedikit menonjol (bezel halus)
+            const faceShape = createRoundedRectShape(0.84, 1.08, 0.1);
+            const faceGeo = new THREE.ExtrudeGeometry(faceShape, {
+                depth: 0.03,
+                bevelEnabled: true,
+                bevelThickness: 0.015,
+                bevelSize: 0.015,
+                bevelSegments: 2
+            });
+            faceGeo.center();
+            const faceMesh = new THREE.Mesh(faceGeo, blackDark);
+            faceMesh.position.z = 0.26;
+            boxGroup.add(faceMesh);
+
+            // Dua kuping/tab pemasangan kiri & kanan dengan lubang baut
+            const makeTab = (side) => {
+                const tabShape = createRoundedRectShape(0.32, 0.72, 0.06);
+                const hole = new THREE.Path();
+                hole.absarc(side * 0.03, 0, 0.055, 0, Math.PI * 2, true);
+                tabShape.holes.push(hole);
+
+                const tabGeo = new THREE.ExtrudeGeometry(tabShape, {
+                    depth: 0.1,
+                    bevelEnabled: true,
+                    bevelThickness: 0.015,
+                    bevelSize: 0.015,
+                    bevelSegments: 2
+                });
+                tabGeo.center();
+                const tabMesh = new THREE.Mesh(tabGeo, blackDark);
+                tabMesh.position.set(side * 0.64, 0, -0.02);
+                tabMesh.castShadow = true;
+                tabMesh.receiveShadow = true;
+                return tabMesh;
+            };
+            boxGroup.add(makeTab(-1));
+            boxGroup.add(makeTab(1));
+
+            // Kelenjar kabel kecil di atas kotak
+            const glandGeo = new THREE.CylinderGeometry(0.06, 0.075, 0.08, 14);
+            const gland1 = new THREE.Mesh(glandGeo, blackDark);
+            gland1.position.set(-0.07, 0.68, 0);
+            const gland2 = new THREE.Mesh(glandGeo, blackDark);
+            gland2.position.set(0.07, 0.68, 0);
+            boxGroup.add(gland1, gland2);
+
+            group.add(boxGroup);
+
+            // Collar logam di bawah housing
+            const collarGeo = new THREE.CylinderGeometry(0.11, 0.095, 0.14, 20);
+            const collarMesh = new THREE.Mesh(collarGeo, silverMetal);
+            collarMesh.position.set(0, 1.36, 0);
+            collarMesh.castShadow = true;
+            group.add(collarMesh);
+
+            // Batang probe logam perak panjang menembus air & masuk ke dalam tanah basah
+            const rodLength = 3.05;
+            const rodGeo = new THREE.CylinderGeometry(0.075, 0.075, rodLength, 24);
+            const rodMesh = new THREE.Mesh(rodGeo, silverMetal);
+            rodMesh.position.set(0, 1.35 - rodLength / 2, 0);
+            rodMesh.castShadow = true;
+            rodMesh.renderOrder = 1;
+            group.add(rodMesh);
+
+            // Ujung kerucut di dasar probe (di dalam tanah)
+            const tipCollarGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.09, 20);
+            const tipCollar = new THREE.Mesh(tipCollarGeo, silverMetal);
+            tipCollar.position.set(0, -1.72, 0);
+            tipCollar.renderOrder = 1;
+            group.add(tipCollar);
+
+            const tipGeo = new THREE.ConeGeometry(0.09, 0.24, 20);
+            const tipMesh = new THREE.Mesh(tipGeo, silverMetal);
+            tipMesh.rotation.x = Math.PI;
+            tipMesh.position.set(0, -1.88, 0);
+            tipMesh.renderOrder = 1;
+            group.add(tipMesh);
+
+            tagInteractive(group, 'probe');
+            scene.add(group);
+        }
+
+        // 4C. Sensor 2: Sensor Kelembapan Tanah / Soil Moisture (Depan-Tengah)
+        function buildMoistureSensor() {
+            const group = new THREE.Group();
+            group.position.set(0.65, 0, 2.05);
+            group.rotation.y = Math.PI / 5;
+
+            const blackMatte = new THREE.MeshStandardMaterial({
+                color: '#222222',
+                roughness: 0.72,
+                metalness: 0.1
+            });
+            const goldProngMat = new THREE.MeshStandardMaterial({
+                color: '#e0b83d',
+                roughness: 0.38,
+                metalness: 0.35
+            });
+            const traceSilverMat = new THREE.MeshStandardMaterial({
+                color: '#d4d8df',
+                roughness: 0.28,
+                metalness: 0.75
+            });
+
+            // Kepala atas hitam matte dengan 2 lubang baut dan lekukan U di bawah
+            const headShape = new THREE.Shape();
+            headShape.moveTo(-0.34, 0.0);
+            headShape.lineTo(-0.34, 0.32);
+            headShape.quadraticCurveTo(-0.34, 0.44, -0.22, 0.44);
+            headShape.lineTo(0.22, 0.44);
+            headShape.quadraticCurveTo(0.34, 0.44, 0.34, 0.32);
+            headShape.lineTo(0.34, 0.0);
+            headShape.lineTo(0.11, 0.0);
+            headShape.lineTo(0.11, 0.12);
+            headShape.absarc(0, 0.12, 0.11, 0, Math.PI, false);
+            headShape.lineTo(-0.11, 0.0);
+            headShape.closePath();
+
+            // 2 lubang baut kecil di sudut kepala
+            const hLeft = new THREE.Path();
+            hLeft.absarc(-0.23, 0.31, 0.048, 0, Math.PI * 2, true);
+            const hRight = new THREE.Path();
+            hRight.absarc(0.23, 0.31, 0.048, 0, Math.PI * 2, true);
+            headShape.holes.push(hLeft, hRight);
+
+            const headGeo = new THREE.ExtrudeGeometry(headShape, {
+                depth: 0.06,
+                bevelEnabled: true,
+                bevelThickness: 0.01,
+                bevelSize: 0.01,
+                bevelSegments: 2
+            });
+            headGeo.translate(0, 0.56, -0.03);
+            const headMesh = new THREE.Mesh(headGeo, blackMatte);
+            headMesh.castShadow = true;
+            headMesh.receiveShadow = true;
+            group.add(headMesh);
+
+            // Blok konektor kecil & 2 pin logam di atas kepala
+            const connBlock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.1), blackMatte);
+            connBlock.position.set(0, 0.99, 0.01);
+            connBlock.castShadow = true;
+            group.add(connBlock);
+
+            const pinGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.18, 10);
+            const pin1 = new THREE.Mesh(pinGeo, traceSilverMat);
+            pin1.position.set(-0.045, 1.12, 0.01);
+            const pin2 = new THREE.Mesh(pinGeo, traceSilverMat);
+            pin2.position.set(0.045, 1.12, 0.01);
+            group.add(pin1, pin2);
+
+            // 2 Kaki/Prong kuning emas meruncing masuk ke tanah
+            const makeProng = (xOffset) => {
+                const prongShape = new THREE.Shape();
+                prongShape.moveTo(-0.11, 0.57);
+                prongShape.lineTo(0.11, 0.57);
+                prongShape.lineTo(0.11, -0.62);
+                prongShape.lineTo(0.0, -0.88);
+                prongShape.lineTo(-0.11, -0.62);
+                prongShape.closePath();
+
+                const prongGeo = new THREE.ExtrudeGeometry(prongShape, {
+                    depth: 0.055,
+                    bevelEnabled: true,
+                    bevelThickness: 0.008,
+                    bevelSize: 0.008,
+                    bevelSegments: 2
+                });
+                prongGeo.translate(xOffset, 0, -0.0275);
+                const prongMesh = new THREE.Mesh(prongGeo, goldProngMat);
+                prongMesh.castShadow = true;
+                prongMesh.receiveShadow = true;
+                prongMesh.renderOrder = 1;
+
+                // Jalur konduktor perak tipis di permukaan prong
+                const traceMesh = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.05, 0.012), traceSilverMat);
+                traceMesh.position.set(xOffset, -0.05, 0.036);
+                traceMesh.renderOrder = 1;
+                prongMesh.add(traceMesh);
+
+                return prongMesh;
+            };
+
+            group.add(makeProng(-0.225));
+            group.add(makeProng(0.225));
+
+            tagInteractive(group, 'moisture');
+            scene.add(group);
+        }
+
+        // 4D. Sensor 3: Sensor Udara DHT22 (Belakang-Kanan)
+        function buildDHT22Sensor() {
+            const group = new THREE.Group();
+            group.position.set(-0.55, 1.35, -2.05);
+            group.rotation.y = Math.PI / 4.2;
+
+            const pcbMat = new THREE.MeshStandardMaterial({
+                color: '#222222',
+                roughness: 0.65,
+                metalness: 0.15
+            });
+            const whitePlastic = new THREE.MeshStandardMaterial({
+                color: '#f2f2f2',
+                roughness: 0.42,
+                metalness: 0.04
+            });
+            const ventDarkMat = new THREE.MeshStandardMaterial({
+                color: '#9ca3af',
+                roughness: 0.85,
+                metalness: 0.05
+            });
+            const pinMat = new THREE.MeshStandardMaterial({
+                color: '#cfd4dc',
+                roughness: 0.25,
+                metalness: 0.85
+            });
+
+            // Modul PCB hitam kecil
+            const pcbGeo = new THREE.BoxGeometry(0.68, 1.08, 0.06);
+            const pcbMesh = new THREE.Mesh(pcbGeo, pcbMat);
+            pcbMesh.castShadow = true;
+            pcbMesh.receiveShadow = true;
+            group.add(pcbMesh);
+
+            // Bodi plastik putih DHT22
+            const bodyShape = createRoundedRectShape(0.6, 0.76, 0.04);
+            const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+                depth: 0.26,
+                bevelEnabled: true,
+                bevelThickness: 0.015,
+                bevelSize: 0.015,
+                bevelSegments: 2
+            });
+            bodyGeo.translate(0, 0.12, 0.03);
+            const bodyMesh = new THREE.Mesh(bodyGeo, whitePlastic);
+            bodyMesh.castShadow = true;
+            bodyMesh.receiveShadow = true;
+            group.add(bodyMesh);
+
+            // Kisi-kisi kotak ventilasi di bagian depan (4 kolom x 5 baris)
+            const ventGeo = new THREE.BoxGeometry(0.068, 0.068, 0.02);
+            for (let row = 0; row < 5; row++) {
+                for (let col = 0; col < 4; col++) {
+                    const v = new THREE.Mesh(ventGeo, ventDarkMat);
+                    v.position.set(
+                        -0.18 + col * 0.12,
+                        -0.14 + row * 0.125,
+                        0.302
+                    );
+                    group.add(v);
+                }
+            }
+
+            // Kisi ventilasi di sisi kiri dan kanan bodi putih
+            const sideVentGeo = new THREE.BoxGeometry(0.02, 0.042, 0.14);
+            for (let row = 0; row < 5; row++) {
+                const vl = new THREE.Mesh(sideVentGeo, ventDarkMat);
+                vl.position.set(-0.312, -0.14 + row * 0.125, 0.16);
+                const vr = new THREE.Mesh(sideVentGeo, ventDarkMat);
+                vr.position.set(0.312, -0.14 + row * 0.125, 0.16);
+                group.add(vl, vr);
+            }
+
+            // Header konektor & 3 pin logam di bawah PCB
+            const headerBlock = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.11), pcbMat);
+            headerBlock.position.set(0, -0.46, 0.04);
+            group.add(headerBlock);
+
+            const pinGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.24, 10);
+            [-0.1, 0, 0.1].forEach((px) => {
+                const pin = new THREE.Mesh(pinGeo, pinMat);
+                pin.position.set(px, -0.6, 0.04);
+                pin.castShadow = true;
+                group.add(pin);
+            });
+
+            tagInteractive(group, 'dht22');
+            scene.add(group);
+        }
+
+        // 4E. Komponen 4: Kotak Kontrol Utama / Enclosure Box (Kanan)
+        function buildEnclosureBox() {
+            const group = new THREE.Group();
+            group.position.set(1.65, 0, -1.05);
+            group.rotation.y = 0.05;
+
+            const boxMat = new THREE.MeshStandardMaterial({
+                color: '#2b2b2b',
+                roughness: 0.68,
+                metalness: 0.12
+            });
+            const lidMat = new THREE.MeshStandardMaterial({
+                color: '#323232',
+                roughness: 0.62,
+                metalness: 0.14
+            });
+            const screwMat = new THREE.MeshStandardMaterial({
+                color: '#191919',
+                roughness: 0.45,
+                metalness: 0.55
+            });
+
+            // Badan kotak utama dengan sudut membulat
+            const baseShape = createRoundedRectShape(1.75, 1.32, 0.14);
+            const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
+                depth: 0.82,
+                bevelEnabled: true,
+                bevelThickness: 0.04,
+                bevelSize: 0.04,
+                bevelSegments: 3
+            });
+            baseGeo.rotateX(-Math.PI / 2);
+            baseGeo.translate(0, 0.04, 0);
+            const baseMesh = new THREE.Mesh(baseGeo, boxMat);
+            baseMesh.castShadow = true;
+            baseMesh.receiveShadow = true;
+            group.add(baseMesh);
+
+            // Tutup atas sedikit menonjol
+            const lidShape = createRoundedRectShape(1.86, 1.42, 0.15);
+            const lidGeo = new THREE.ExtrudeGeometry(lidShape, {
+                depth: 0.14,
+                bevelEnabled: true,
+                bevelThickness: 0.03,
+                bevelSize: 0.03,
+                bevelSegments: 3
+            });
+            lidGeo.rotateX(-Math.PI / 2);
+            lidGeo.translate(0, 0.86, 0);
+            const lidMesh = new THREE.Mesh(lidGeo, lidMat);
+            lidMesh.castShadow = true;
+            lidMesh.receiveShadow = true;
+            group.add(lidMesh);
+
+            // 4 lubang sekrup kecil di keempat sudut tutup
+            const screwGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.025, 16);
+            const screwOffsets = [
+                [-0.76, -0.54],
+                [0.76, -0.54],
+                [-0.76, 0.54],
+                [0.76, 0.54]
+            ];
+            screwOffsets.forEach(([sx, sz]) => {
+                const s = new THREE.Mesh(screwGeo, screwMat);
+                s.position.set(sx, 1.022, sz);
+                group.add(s);
+            });
+
+            // Lubang port/grommet kabel di sisi kiri-depan (-X)
+            const portMesh = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.36), screwMat);
+            portMesh.position.set(-0.91, 0.42, 0.15);
+            group.add(portMesh);
+
+            tagInteractive(group, 'enclosure');
+            scene.add(group);
+        }
+
+        // 4F. Seluruh 7 Kabel Penghubung Melengkung Mulus
+        function buildAllWires() {
+            const wireGroup = new THREE.Group();
+
+            // Titik masuk port di sisi kiri kotak kontrol utama (~ x=0.76, y=0.35..0.48, z=-0.95..-0.75)
+            // 1) Kabel Sensor Probe: Hitam & Oranye
+            wireGroup.add(createWire([
+                new THREE.Vector3(-1.0, 2.72, 1.4),
+                new THREE.Vector3(-0.92, 3.25, 1.05),
+                new THREE.Vector3(-0.25, 3.18, 0.35),
+                new THREE.Vector3(0.15, 1.85, -0.45),
+                new THREE.Vector3(0.45, 0.72, -0.78),
+                new THREE.Vector3(0.76, 0.47, -0.84)
+            ], '#1e1e1e', 0.028));
+
+            wireGroup.add(createWire([
+                new THREE.Vector3(-0.9, 2.72, 1.5),
+                new THREE.Vector3(-0.78, 3.16, 1.15),
+                new THREE.Vector3(-0.18, 3.06, 0.45),
+                new THREE.Vector3(0.22, 1.75, -0.38),
+                new THREE.Vector3(0.48, 0.65, -0.74),
+                new THREE.Vector3(0.76, 0.43, -0.80)
+            ], '#e87d2e', 0.028));
+
+            // 2) Kabel Sensor DHT22: Merah, Kuning, Hitam
+            wireGroup.add(createWire([
+                new THREE.Vector3(-0.61, 0.72, -1.96),
+                new THREE.Vector3(-0.48, 0.42, -1.72),
+                new THREE.Vector3(0.08, 0.38, -1.32),
+                new THREE.Vector3(0.48, 0.45, -1.04),
+                new THREE.Vector3(0.76, 0.46, -0.96)
+            ], '#d94343', 0.025));
+
+            wireGroup.add(createWire([
+                new THREE.Vector3(-0.52, 0.72, -2.02),
+                new THREE.Vector3(-0.36, 0.44, -1.78),
+                new THREE.Vector3(0.14, 0.40, -1.38),
+                new THREE.Vector3(0.50, 0.47, -1.08),
+                new THREE.Vector3(0.76, 0.48, -1.01)
+            ], '#f2c94c', 0.025));
+
+            wireGroup.add(createWire([
+                new THREE.Vector3(-0.44, 0.72, -2.08),
+                new THREE.Vector3(-0.24, 0.46, -1.84),
+                new THREE.Vector3(0.20, 0.42, -1.44),
+                new THREE.Vector3(0.52, 0.49, -1.12),
+                new THREE.Vector3(0.76, 0.50, -1.05)
+            ], '#222222', 0.025));
+
+            // 3) Kabel Sensor Kelembapan Tanah: Biru & Ungu
+            wireGroup.add(createWire([
+                new THREE.Vector3(0.68, 1.18, 2.04),
+                new THREE.Vector3(0.68, 1.48, 1.72),
+                new THREE.Vector3(0.45, 1.25, 0.85),
+                new THREE.Vector3(0.42, 0.58, -0.15),
+                new THREE.Vector3(0.76, 0.39, -0.76)
+            ], '#4a90e2', 0.026));
+
+            wireGroup.add(createWire([
+                new THREE.Vector3(0.61, 1.18, 2.08),
+                new THREE.Vector3(0.55, 1.54, 1.78),
+                new THREE.Vector3(0.32, 1.18, 0.88),
+                new THREE.Vector3(0.35, 0.50, -0.12),
+                new THREE.Vector3(0.76, 0.35, -0.72)
+            ], '#7b5cd6', 0.026));
+
+            scene.add(wireGroup);
+        }
+
+        // =========================================================================
+        // 5. LABEL KOMPONEN 3D & INTERAKSI KLIK (RAYCASTER)
+        // =========================================================================
+        function setupLabels() {
+            const container = document.getElementById('labels-container');
+            Object.entries(componentMetadata).forEach(([key, data]) => {
+                const el = document.createElement('button');
+                el.type = 'button';
+                el.className = 'floating-label bg-white/92 backdrop-blur-sm border border-slate-200 shadow-md rounded-full px-3 py-1.5 text-[11px] font-semibold text-slate-700 flex items-center gap-1.5 opacity-0 pointer-events-none';
+                el.innerHTML = `<span class="label-dot" style="background:${data.color}"></span><span>${data.title}</span>`;
+                el.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    showComponentInfo(key);
+                });
+                container.appendChild(el);
+                labelElements.push({ key, el, anchor: data.anchor });
+            });
+        }
+
+        function updateLabelPositions() {
+            if (!appState.labelsVisible) return;
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+
+            labelElements.forEach(({ el, anchor }) => {
+                const projected = anchor.clone().project(camera);
+                if (projected.z > 1) {
+                    el.style.opacity = '0';
+                    return;
+                }
+                const x = (projected.x * 0.5 + 0.5) * width;
+                const y = (-projected.y * 0.5 + 0.5) * height;
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+                el.style.opacity = '1';
+            });
+        }
+
+        function showComponentInfo(key) {
+            const data = componentMetadata[key];
+            if (!data) return;
+
+            const card = document.getElementById('info-card');
+            document.getElementById('info-dot').style.backgroundColor = data.color;
+            document.getElementById('info-title').textContent = data.title;
+            document.getElementById('info-desc').textContent = data.desc;
+
+            const wiresBox = document.getElementById('info-wires');
+            wiresBox.innerHTML = '';
+            data.wires.forEach((w) => {
+                const badge = document.createElement('span');
+                badge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full';
+                badge.style.backgroundColor = w.bg;
+                badge.style.color = w.text;
+                badge.textContent = w.label;
+                wiresBox.appendChild(badge);
+            });
+
+            card.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+            card.classList.add('opacity-100', 'pointer-events-auto', 'translate-y-0');
+        }
+
+        function hideComponentInfo() {
+            const card = document.getElementById('info-card');
+            card.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+            card.classList.remove('opacity-100', 'pointer-events-auto', 'translate-y-0');
+        }
+
+        // =========================================================================
+        // 6. KONTROL UI & PRESET KAMERA
+        // =========================================================================
+        const cameraPresets = {
+            iso: {
+                pos: new THREE.Vector3(7.6, 6.6, 7.6),
+                target: new THREE.Vector3(0.05, 0.35, -0.05)
+            },
+            front: {
+                pos: new THREE.Vector3(0.2, 2.2, 9.8),
+                target: new THREE.Vector3(0.0, 0.3, 0.0)
+            },
+            top: {
+                pos: new THREE.Vector3(0.1, 11.2, 1.8),
+                target: new THREE.Vector3(0.0, 0.0, 0.0)
+            }
+        };
+
+        function setupUI() {
+            // Tombol preset kamera
+            const camBtns = document.querySelectorAll('.cam-btn');
+            camBtns.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const presetKey = btn.dataset.cam;
+                    const preset = cameraPresets[presetKey];
+                    if (!preset) return;
+
+                    appState.targetCamPos = preset.pos.clone();
+                    appState.targetControlsLookAt = preset.target.clone();
+                    appState.isTransitioningCam = true;
+
+                    camBtns.forEach((b) => {
+                        b.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                        b.classList.add('text-slate-600');
+                    });
+                    btn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+                    btn.classList.remove('text-slate-600');
+                });
+            });
+
+            // Toggle Transparansi Tanah
+            const xrayBtn = document.getElementById('toggle-xray');
+            xrayBtn.addEventListener('click', () => {
+                appState.soilTransparent = !appState.soilTransparent;
+                xrayBtn.setAttribute('aria-pressed', String(appState.soilTransparent));
+
+                soilMaterials.forEach((mat) => {
+                    mat.transparent = appState.soilTransparent;
+                    mat.opacity = appState.soilTransparent ? 0.72 : 1.0;
+                    mat.depthWrite = !appState.soilTransparent;
+                    mat.needsUpdate = true;
+                });
+
+                if (appState.soilTransparent) {
+                    xrayBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-xl border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-all flex items-center gap-1.5';
+                    xrayBtn.querySelector('span').className = 'w-2 h-2 rounded-full bg-sky-500';
+                } else {
+                    xrayBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-1.5';
+                    xrayBtn.querySelector('span').className = 'w-2 h-2 rounded-full bg-slate-300';
+                }
+            });
+
+            // Toggle Animasi
+            const animBtn = document.getElementById('toggle-anim');
+            animBtn.addEventListener('click', () => {
+                appState.animationEnabled = !appState.animationEnabled;
+                animBtn.setAttribute('aria-pressed', String(appState.animationEnabled));
+
+                if (appState.animationEnabled) {
+                    animBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all flex items-center gap-1.5';
+                    animBtn.querySelector('span').className = 'w-2 h-2 rounded-full bg-emerald-500';
+                } else {
+                    animBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-1.5';
+                    animBtn.querySelector('span').className = 'w-2 h-2 rounded-full bg-slate-300';
+                }
+            });
+
+            // Toggle Label Komponen
+            const labelBtn = document.getElementById('toggle-labels');
+            labelBtn.addEventListener('click', () => {
+                appState.labelsVisible = !appState.labelsVisible;
+                labelBtn.setAttribute('aria-pressed', String(appState.labelsVisible));
+
+                labelElements.forEach(({ el }) => {
+                    if (appState.labelsVisible) {
+                        el.classList.remove('pointer-events-none');
+                        el.classList.add('pointer-events-auto');
+                    } else {
+                        el.style.opacity = '0';
+                        el.classList.add('pointer-events-none');
+                        el.classList.remove('pointer-events-auto');
+                    }
+                });
+
+                if (appState.labelsVisible) {
+                    labelBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-xl border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 transition-all flex items-center gap-1.5';
+                    labelBtn.querySelector('span').className = 'w-2 h-2 rounded-full bg-violet-500';
+                    updateLabelPositions();
+                } else {
+                    labelBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-1.5';
+                    labelBtn.querySelector('span').className = 'w-2 h-2 rounded-full bg-slate-300';
+                }
+            });
+
+            // Tutup info card
+            document.getElementById('btn-close-info').addEventListener('click', hideComponentInfo);
+        }
+
+        // =========================================================================
+        // 7. INISIALISASI SCENE THREE.JS, CAHAYA STUDIO & LOOP ANIMASI
+        // =========================================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color('#ffffff');
+
+            // Kamera perspektif dengan FOV rendah untuk nuansa isometrik bersih
+            camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.copy(cameraPresets.iso.pos);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.06;
+            container.appendChild(renderer.domElement);
+
+            // Pencahayaan Studio Lembut
+            const hemiLight = new THREE.HemisphereLight('#ffffff', '#e8dfd5', 1.15);
+            hemiLight.position.set(0, 12, 0);
+            scene.add(hemiLight);
+
+            const keyLight = new THREE.DirectionalLight('#fffaf2', 1.55);
+            keyLight.position.set(6, 11, 7);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 2048;
+            keyLight.shadow.mapSize.height = 2048;
+            keyLight.shadow.camera.near = 1;
+            keyLight.shadow.camera.far = 30;
+            const d = 6.5;
+            keyLight.shadow.camera.left = -d;
+            keyLight.shadow.camera.right = d;
+            keyLight.shadow.camera.top = d;
+            keyLight.shadow.camera.bottom = -d;
+            keyLight.shadow.bias = -0.0005;
+            keyLight.shadow.radius = 3.5;
+            scene.add(keyLight);
+
+            const fillLight = new THREE.DirectionalLight('#eef6ff', 0.65);
+            fillLight.position.set(-8, 5, -6);
+            scene.add(fillLight);
+
+            // Bidang bayangan halus di bawah blok tanah
+            const shadowPlaneGeo = new THREE.PlaneGeometry(18, 18);
+            const shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.08 });
+            const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
+            shadowPlane.rotation.x = -Math.PI / 2;
+            shadowPlane.position.y = -2.41;
+            shadowPlane.receiveShadow = true;
+            scene.add(shadowPlane);
+
+            // OrbitControls halus
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.target.copy(cameraPresets.iso.target);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 5.5;
+            controls.maxDistance = 20;
+            controls.maxPolarAngle = Math.PI / 1.95;
+            controls.addEventListener('start', () => {
+                appState.isTransitioningCam = false;
+            });
+
+            // Bangun seluruh komponen 3D
+            buildSoilAndEnvironment();
+            buildProbeSensor();
+            buildMoistureSensor();
+            buildDHT22Sensor();
+            buildEnclosureBox();
+            buildAllWires();
+
+            // Siapkan label & UI
+            setupLabels();
+            setupUI();
+
+            // Interaksi klik komponen (bedakan antara drag kamera dan klik murni)
+            const raycaster = new THREE.Raycaster();
+            const pointer = new THREE.Vector2();
+            let pointerDownPos = { x: 0, y: 0 };
+
+            renderer.domElement.addEventListener('pointerdown', (e) => {
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+            });
+
+            renderer.domElement.addEventListener('pointerup', (e) => {
+                const dx = e.clientX - pointerDownPos.x;
+                const dy = e.clientY - pointerDownPos.y;
+                if (Math.hypot(dx, dy) > 6) return; // Abaikan jika pengguna sedang memutar kamera
+
+                pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+                pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+                raycaster.setFromCamera(pointer, camera);
+                const intersects = raycaster.intersectObjects(interactiveRoots, true);
+
+                if (intersects.length > 0) {
+                    const key = intersects[0].object.userData.componentKey;
+                    if (key) {
+                        showComponentInfo(key);
+                        return;
+                    }
+                }
+                hideComponentInfo();
+            });
+
+            // Responsif saat ukuran jendela berubah
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+
+            // Transisi halus saat memilih preset kamera
+            if (appState.isTransitioningCam && appState.targetCamPos && appState.targetControlsLookAt) {
+                camera.position.lerp(appState.targetCamPos, 0.08);
+                controls.target.lerp(appState.targetControlsLookAt, 0.08);
+                if (
+                    camera.position.distanceTo(appState.targetCamPos) < 0.03 &&
+                    controls.target.distanceTo(appState.targetControlsLookAt) < 0.03
+                ) {
+                    appState.isTransitioningCam = false;
+                }
+            }
+
+            // Animasi riak air, tetesan melayang, dan rumput
+            if (appState.animationEnabled) {
+                // Riak permukaan genangan air
+                if (puddleMesh && puddleBasePositions) {
+                    const posAttr = puddleMesh.geometry.attributes.position;
+                    for (let i = 0; i < posAttr.count; i++) {
+                        const bx = puddleBasePositions[i * 3];
+                        const by = puddleBasePositions[i * 3 + 1];
+                        const bz = puddleBasePositions[i * 3 + 2];
+                        const wave = Math.sin(bx * 3.2 + elapsed * 2.2) * 0.008 +
+                                     Math.cos(bz * 3.5 + elapsed * 1.8) * 0.008;
+                        posAttr.setY(i, by + wave);
+                    }
+                    posAttr.needsUpdate = true;
+                }
+
+                // Riak cincin di sekitar batang probe
+                if (rippleRing) {
+                    const pulse = (elapsed * 0.65) % 1;
+                    const scale = 1.0 + pulse * 1.4;
+                    rippleRing.scale.set(scale, scale, 1);
+                    rippleRing.material.opacity = (1 - pulse) * 0.65;
+                }
+
+                // Gerakan melayang halus pada tetesan air 3D
+                droplets.forEach((drop) => {
+                    drop.position.y = drop.userData.baseY + Math.sin(elapsed * 2.4 + drop.userData.phase) * 0.04;
+                });
+
+                // Goyangan lembut pada rumpun rumput
+                grassTufts.forEach((tuft) => {
+                    tuft.rotation.z = Math.sin(elapsed * 1.6 + tuft.userData.phase) * 0.035;
+                });
+            }
+
+            controls.update();
+            updateLabelPositions();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            try {
+                initScene();
+                animate();
+            } catch (err) {
+                console.error('Gagal menginisialisasi visualisasi 3D:', err);
+            }
+        };
+    </script>
+</body>
+</html>

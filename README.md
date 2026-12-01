@@ -13,15 +13,15 @@ Sistem ini adalah sistem IoT untuk monitoring kelayakan sebuah tanah untuk dijad
 
 - ESP32
 - Sensor pH tanah + Data Measurement System (DMS) (Pin Analog: GPIO 34, Pin Kontrol: GPIO 14)
-- Sensor Kelembapan Tanah YL-69 (Pin Analog: GPIO 35, Pin Daya VCC: GPIO 26 untuk power-cycling)
+- Sensor Kelembapan Tanah YL-69 (Pin Analog: GPIO 35, Pin VCC: GPIO 26, Pin GND: GPIO 25 untuk isolasi High-Z)
 - Sensor Suhu DHT22 (Pin Data: GPIO 4)
 
 ### Website
 
-- Framework: NextJS
-- Style: Shadcn
-- Database: Firebase (FireStore)
-- Hosting: Vercel
+- Stack: HTML5, CSS3, JavaScript (Vanilla ES6+)
+- Visualisasi: Chart.js
+- Database: Firebase (Firestore REST API)
+- Hosting: GitHub Pages
 
 ## Logika Sistem
 
@@ -34,3 +34,19 @@ Sistem ini adalah sistem IoT untuk monitoring kelayakan sebuah tanah untuk dijad
 7. Jika pengkondisian berada di luar rentan, maka menampilkan status Tidak Ideal dengan keterangan "Tidak Sesuai Rentang Standar"
 8. Website juga menampilkan keterangan waktu data terakhir serta menampilkan grafik line chart untuk tiap nilai.
 9. User bisa melihat riwayat di hari-hari sebelumnya.
+
+## Menjalankan & Deployment Website
+
+### Menjalankan Website Secara Lokal
+Buka file `web/index.html` langsung di browser, atau jalankan local server:
+```bash
+cd web
+python3 -m http.server 8000
+```
+Buka `http://localhost:8000` pada browser.
+
+### Deployment ke GitHub Pages
+1. Masuk ke repositori di GitHub.
+2. Buka menu **Settings** > **Pages**.
+3. Pada opsi **Build and deployment > Source**, pilih **GitHub Actions**.
+4. Workflow `.github/workflows/deploy-pages.yml` akan secara otomatis memublikasikan folder `web/` ke GitHub Pages setiap kali push ke branch `main`.

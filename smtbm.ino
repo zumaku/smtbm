@@ -10,7 +10,8 @@
 #define PIN_PH_TANAH    34  // Kabel Biru/Hijau DMS -> Pin ADC1 ESP32
 #define PIN_DMS         14  // Kabel Ungu/Kuning DMS -> Pin kontrol digital (Active-LOW)
 #define PIN_YL69        35  // Pin analog sensor kelembapan tanah YL-69 (ADC1)
-#define PIN_YL69_POWER  26  // Pin digital pengontrol daya VCC sensor YL-69 (mencegah polarisasi & interferensi pH)
+#define PIN_YL69_POWER  26  // Pin digital untuk VCC sensor YL-69
+#define PIN_YL69_GND    25  // Pin digital untuk GND sensor YL-69 (isolasi penuh ground-loop saat ukur pH)
 #define PIN_DHT         4   // Pin data sensor DHT22
 #define DHT_TYPE        DHT22
 
@@ -70,10 +71,15 @@ void koneksi_wifi() {
   digitalWrite(PIN_LED_BUILTIN, HIGH); // LED menyala menandakan koneksi berhasil
 }
 
+// Putus total sirkuit YL-69 (High-Impedance / Floating) agar tidak ada ground-loop ke tanah saat ukur pH
+void isolasi_yl69() {
+  pinMode(PIN_YL69_POWER, INPUT);
+  pinMode(PIN_YL69_GND, INPUT);
+}
+
 void hitung_ph() {
   static int adc_sebelumnya = -100;
-  // Pastikan sensor YL-69 mati total agar tidak ada arus bocor ke tanah saat ukur pH
-  digitalWrite(PIN_YL69_POWER, LOW);
+  isolasi_yl69();
 
   analogReadResolution(10);        // Skala 10-bit (0 - 1023)
   digitalWrite(PIN_DMS, LOW);      // Aktifkan DMS sekali di awal dan biarkan menyala selama mencari titik stabil
@@ -112,11 +118,14 @@ void baca_kelembapan_tanah() {
   analogReadResolution(12); // Skala 12-bit (0 - 4095)
 
   while (true) {
-    // Beri daya ke YL-69 hanya sesaat saat akan dibaca (mencegah polarisasi dan korosi probe)
+    // Hubungkan GND & VCC YL-69 hanya sesaat saat akan dibaca, lalu putus kembali (High-Z)
+    pinMode(PIN_YL69_GND, OUTPUT);
+    digitalWrite(PIN_YL69_GND, LOW);
+    pinMode(PIN_YL69_POWER, OUTPUT);
     digitalWrite(PIN_YL69_POWER, HIGH);
     delay(50); // Waktu stabilisasi tegangan 50ms
     nilai_adc_yl69 = baca_adc_trimmed(PIN_YL69);
-    digitalWrite(PIN_YL69_POWER, LOW);
+    isolasi_yl69();
 
     if (nilai_adc_yl69 <= 0 || nilai_adc_yl69 >= 4095) {
       adc_sebelumnya = -1000;
@@ -218,8 +227,7 @@ void setup() {
 
   pinMode(PIN_DMS, OUTPUT);
   digitalWrite(PIN_DMS, HIGH);
-  pinMode(PIN_YL69_POWER, OUTPUT);
-  digitalWrite(PIN_YL69_POWER, LOW);
+  isolasi_yl69();
   pinMode(PIN_PH_TANAH, INPUT);
   pinMode(PIN_YL69, INPUT);
 

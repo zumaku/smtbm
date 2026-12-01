@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Monitoring Tanah Batu Merah (SMTBM)</title>
+  <meta name="description" content="Dashboard IoT Monitoring Kelayakan Tanah Bahan Baku Batu Merah">
+  
+  <!-- Favicon SVG -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧱</text></svg>">
+  
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="css/style.css">
+  
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand-wrapper">
+        <div class="brand-icon" aria-hidden="true">🧱</div>
+        <div>
+          <h1 class="brand-title">SMTBM Dashboard</h1>
+          <p class="brand-subtitle">Sistem Monitoring Kelayakan Tanah Bahan Baku Batu Merah</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <div class="connection-pill">
+          <span class="status-dot active" id="status-dot"></span>
+          <span id="connection-status">Menghubungkan...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    
+    <!-- Banner Status Kelayakan Utama -->
+    <section aria-labelledby="banner-status-text" class="suitability-banner" id="suitability-banner">
+      <div class="banner-left">
+        <div class="banner-icon-box" id="banner-icon">⏳</div>
+        <div>
+          <span class="banner-title-label">Status Kelayakan Tanah</span>
+          <h2 class="banner-status-text" id="banner-status-text">Memuat Data...</h2>
+          <p class="banner-desc" id="banner-desc">Sedang mengambil pembacaan sensor terbaru dari ESP32...</p>
+        </div>
+      </div>
+      <div class="banner-meta">
+        <div>Data Terakhir Diperbarui:</div>
+        <strong id="last-update-time">-</strong>
+      </div>
+    </section>
+
+    <!-- Grid Kartu Sensor -->
+    <section class="sensor-grid" aria-label="Ringkasan Sensor Realtime">
+      
+      <!-- Kartu 1: pH Tanah -->
+      <article class="sensor-card" id="card-ph">
+        <div class="card-top">
+          <div class="card-label-group">
+            <span class="card-icon" aria-hidden="true">🧪</span>
+            <h3 class="card-title">pH Tanah</h3>
+          </div>
+          <span class="badge badge-neutral" id="badge-ph">-</span>
+        </div>
+        <div class="card-value-display">
+          <span class="card-value" id="val-ph">--</span>
+          <span class="card-unit">pH</span>
+        </div>
+        <div class="card-standard">
+          Standar Ideal: <strong>6.0 - 7.0</strong>
+        </div>
+        <div class="card-status-note" id="note-ph">-</div>
+      </article>
+
+      <!-- Kartu 2: Kelembapan Tanah -->
+      <article class="sensor-card" id="card-soil">
+        <div class="card-top">
+          <div class="card-label-group">
+            <span class="card-icon" aria-hidden="true">💧</span>
+            <h3 class="card-title">Kelembapan Tanah</h3>
+          </div>
+          <span class="badge badge-neutral" id="badge-soil">-</span>
+        </div>
+        <div class="card-value-display">
+          <span class="card-value" id="val-soil">--</span>
+          <span class="card-unit">%</span>
+        </div>
+        <div class="card-standard">
+          Standar Ideal: <strong>20% - 30%</strong>
+        </div>
+        <div class="card-status-note" id="note-soil">-</div>
+      </article>
+
+      <!-- Kartu 3: Suhu Udara -->
+      <article class="sensor-card" id="card-temperature">
+        <div class="card-top">
+          <div class="card-label-group">
+            <span class="card-icon" aria-hidden="true">🌡️</span>
+            <h3 class="card-title">Suhu Udara</h3>
+          </div>
+          <span class="badge badge-neutral">DHT22</span>
+        </div>
+        <div class="card-value-display">
+          <span class="card-value" id="val-temperature">--</span>
+          <span class="card-unit">°C</span>
+        </div>
+        <div class="card-standard">
+          Sensor Lingkungan (DHT22)
+        </div>
+        <div class="card-status-note">Suhu Lingkungan Pengukuran</div>
+      </article>
+
+      <!-- Kartu 4: Kelembapan Udara -->
+      <article class="sensor-card" id="card-humidity">
+        <div class="card-top">
+          <div class="card-label-group">
+            <span class="card-icon" aria-hidden="true">💨</span>
+            <h3 class="card-title">Kelembapan Udara</h3>
+          </div>
+          <span class="badge badge-neutral">DHT22</span>
+        </div>
+        <div class="card-value-display">
+          <span class="card-value" id="val-humidity">--</span>
+          <span class="card-unit">%</span>
+        </div>
+        <div class="card-standard">
+          Sensor Lingkungan (DHT22)
+        </div>
+        <div class="card-status-note">Kelembapan Relatif Udara (RH)</div>
+      </article>
+
+    </section>
+
+    <!-- Grafik Section -->
+    <section class="charts-section" aria-labelledby="charts-title">
+      <div class="section-header">
+        <h3 class="section-title" id="charts-title">
+          <span>📈</span> Tren Grafik Sensor
+        </h3>
+        <div class="chart-controls" role="group" aria-label="Pilihan Grafik">
+          <button type="button" class="btn-toggle active" data-mode="all">Semua Sensor</button>
+          <button type="button" class="btn-toggle" data-mode="ph">pH Tanah</button>
+          <button type="button" class="btn-toggle" data-mode="soil">Kelembapan Tanah</button>
+          <button type="button" class="btn-toggle" data-mode="dht">Suhu & Kelembapan Udara</button>
+        </div>
+      </div>
+      <div class="chart-container-wrapper">
+        <canvas id="sensorChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Riwayat Data Section -->
+    <section class="history-section" aria-labelledby="history-title">
+      <div class="section-header">
+        <h3 class="section-title" id="history-title">
+          <span>📜</span> Riwayat Pembacaan Sensor
+        </h3>
+        <button type="button" class="btn btn-outline" id="btn-export-csv" title="Unduh data dalam format CSV">
+          <span>📥</span> Ekspor CSV
+        </button>
+      </div>
+
+      <!-- Filter Controls -->
+      <div class="history-filters">
+        <label for="history-date" style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">
+          Pilih Tanggal:
+        </label>
+        <input type="date" id="history-date" class="input-date">
+        <button type="button" class="btn btn-outline" id="btn-filter-today">Hari Ini</button>
+        <button type="button" class="btn btn-outline" id="btn-filter-yesterday">Kemarin</button>
+        <button type="button" class="btn btn-outline" id="btn-filter-all">Tampilkan Semua</button>
+      </div>
+
+      <!-- Tabel Data -->
+      <div class="table-responsive">
+        <table class="data-table" id="history-table">
+          <thead>
+            <tr>
+              <th scope="col">Waktu Pengukuran</th>
+              <th scope="col">pH Tanah (6.0 - 7.0)</th>
+              <th scope="col">Kelembapan Tanah (20% - 30%)</th>
+              <th scope="col">Suhu Udara</th>
+              <th scope="col">Kelembapan Udara</th>
+              <th scope="col">Status Tanah</th>
+            </tr>
+          </thead>
+          <tbody id="history-table-body">
+            <tr>
+              <td colspan="6" class="table-empty">Memuat riwayat pembacaan...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="app-footer container">
+    <p>
+      &copy; 2026 <strong>SMTBM</strong> &mdash; Sistem Monitoring Tanah Batu Merah Berbasis ESP32 &amp; Firestore.
+      Dihosting dengan bangga di <a href="https://pages.github.com/" target="_blank" rel="noopener noreferrer">GitHub Pages</a>.
+    </p>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
