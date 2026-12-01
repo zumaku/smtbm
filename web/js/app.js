@@ -5,10 +5,10 @@
 
 // State
 let allReadings = [];
+let filteredReadings = [];
 let chartInstance = null;
 let currentChartMode = "all";
-let pollingTimer = null;
-let isPollingPaused = false;
+let isReadingCommandActive = false;
 
 // Format Angka atau NaN
 function formatNumber(val, decimals = 2) {
@@ -16,6 +16,14 @@ function formatNumber(val, decimals = 2) {
     return "NaN";
   }
   return Number(val).toFixed(decimals);
+}
+
+// Format tanggal YYYY-MM-DD lokal
+function toLocalDateInputValue(dateObj) {
+  const yyyy = dateObj.getFullYear();
+  const mm = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const dd = String(dateObj.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 // Parse dokumen Firestore REST API
@@ -92,17 +100,52 @@ function parseFirestoreDoc(doc) {
 }
 
 // Fetch data terbaru dari Firestore
-async function fetchFirestoreReadings(pageSize = 100) {
+async function fetchFirestoreReadings(pageSize = 50) {
   const url = `${CONFIG.FIREBASE.BASE_URL}?pageSize=${pageSize}&orderBy=timestamp%20desc&key=${CONFIG.FIREBASE.API_KEY}`;
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(`Gagal menghubungi Firestore: HTTP ${response.status}`);
+    const err = new Error(`Gagal menghubungi Firestore: HTTP ${response.status}`);
+    err.status = response.status;
+    throw err;
   }
   const data = await response.json();
   if (!data.documents || !Array.isArray(data.documents)) {
     return [];
   }
   return data.documents.map(parseFirestoreDoc);
+}
+
+// Set tampilan matriks ke mode Standby (saat halaman baru dibuka / direfresh)
+function setStandbyMetricsUI() {
+  const banner = document.getElementById("suitability-banner");
+  const bannerStatusText = document.getElementById("banner-status-text");
+  const bannerDesc = document.getElementById("banner-desc");
+  const brickImg = document.getElementById("brick-status-img");
+
+  banner.classList.remove("ideal", "non-ideal");
+  brickImg.classList.remove("is-bad");
+  bannerStatusText.textContent = "--";
+  bannerDesc.textContent = "Tekan tombol Baca Data untuk memulai pengukuran sensor tanah.";
+  document.getElementById("last-update-time").textContent = "-";
+
+  document.getElementById("val-ph").textContent = "--";
+  const phBadgeEl = document.getElementById("badge-ph");
+  phBadgeEl.className = "badge badge-neutral";
+  phBadgeEl.textContent = "-";
+  const phNoteEl = document.getElementById("note-ph");
+  phNoteEl.textContent = "Standar: 6.0 - 7.0";
+  phNoteEl.className = "metric-sub";
+
+  document.getElementById("val-soil").textContent = "--";
+  const soilBadgeEl = document.getElementById("badge-soil");
+  soilBadgeEl.className = "badge badge-neutral";
+  soilBadgeEl.textContent = "-";
+  const soilNoteEl = document.getElementById("note-soil");
+  soilNoteEl.textContent = "Standar: 20% - 30%";
+  soilNoteEl.className = "metric-sub";
+
+  document.getElementById("val-temperature").textContent = "--";
+  document.getElementById("val-humidity").textContent = "--";
 }
 
 // Update Realtime Dashboard Cards & Banner
@@ -127,27 +170,26 @@ function updateDashboardUI(latest) {
   document.getElementById("last-update-time").textContent =
     `${dateFormatted}, ${timeFormatted} WIB`;
 
-  // Status Banner Utama
+  // Status Banner Utama & Gambar Batu Bata (Baik = mentok kiri, Buruk = mentok kanan)
   const banner = document.getElementById("suitability-banner");
   const bannerStatusText = document.getElementById("banner-status-text");
   const bannerDesc = document.getElementById("banner-desc");
-  const bannerIcon = document.getElementById("banner-icon");
+  const brickImg = document.getElementById("brick-status-img");
 
   banner.classList.remove("ideal", "non-ideal");
 
   if (latest.overallStatus === "Ideal") {
     banner.classList.add("ideal");
-    bannerIcon.textContent = "✓";
-    bannerStatusText.textContent = "STATUS: IDEAL";
+    brickImg.classList.remove("is-bad");
+    bannerStatusText.textContent = "Ideal";
     bannerDesc.textContent =
-      "Sesuai Rentang Standar — Tanah memenuhi kriteria kelembapan (20%-30%) dan pH (6.0-7.0) untuk bahan batu merah.";
+      `Sesuai Rentang Standar (pH ${formatNumber(latest.ph)} (standar 6.0-7.0) & kelembapan tanah ${formatNumber(latest.kelembapanTanah)}% (standar 20%-30%)).`;
   } else if (latest.overallStatus === "Tidak Ideal") {
     banner.classList.add("non-ideal");
-    bannerIcon.textContent = "✕";
-    bannerStatusText.textContent = "STATUS: TIDAK IDEAL";
+    brickImg.classList.add("is-bad");
+    bannerStatusText.textContent = "Tidak Ideal";
 
-    // Keterangan rincian parameter yang di luar standar
-    let alasan = [];
+    const alasan = [];
     if (!latest.isPhIdeal) {
       alasan.push(`pH ${formatNumber(latest.ph)} (standar 6.0-7.0)`);
     }
@@ -156,8 +198,8 @@ function updateDashboardUI(latest) {
     }
     bannerDesc.textContent = `Tidak Sesuai Rentang Standar (${alasan.join(" & ")}).`;
   } else {
-    bannerIcon.textContent = "!";
-    bannerStatusText.textContent = `STATUS: ${latest.overallStatus.toUpperCase()}`;
+    brickImg.classList.add("is-bad");
+    bannerStatusText.textContent = latest.overallStatus;
     bannerDesc.textContent = latest.overallDesc;
   }
 
@@ -171,17 +213,17 @@ function updateDashboardUI(latest) {
     phBadgeEl.className = "badge badge-neutral";
     phBadgeEl.textContent = "NaN";
     phNoteEl.textContent = "Nilai sensor tidak valid";
-    phNoteEl.className = "card-status-note";
+    phNoteEl.className = "metric-sub";
   } else if (latest.isPhIdeal) {
     phBadgeEl.className = "badge badge-ideal";
     phBadgeEl.textContent = "Ideal";
     phNoteEl.textContent = "Sesuai Rentang Standar";
-    phNoteEl.className = "card-status-note ideal";
+    phNoteEl.className = "metric-sub ideal";
   } else {
     phBadgeEl.className = "badge badge-non-ideal";
     phBadgeEl.textContent = "Tidak Ideal";
-    phNoteEl.textContent = "Tidak Sesuai Rentang Standar";
-    phNoteEl.className = "card-status-note non-ideal";
+    phNoteEl.textContent = "Standar: 6.0 - 7.0";
+    phNoteEl.className = "metric-sub non-ideal";
   }
 
   // Metric: Kelembapan Tanah
@@ -194,24 +236,24 @@ function updateDashboardUI(latest) {
     soilBadgeEl.className = "badge badge-neutral";
     soilBadgeEl.textContent = "NaN";
     soilNoteEl.textContent = "Nilai sensor tidak valid";
-    soilNoteEl.className = "card-status-note";
+    soilNoteEl.className = "metric-sub";
   } else if (latest.isSoilIdeal) {
     soilBadgeEl.className = "badge badge-ideal";
     soilBadgeEl.textContent = "Ideal";
     soilNoteEl.textContent = "Sesuai Rentang Standar";
-    soilNoteEl.className = "card-status-note ideal";
+    soilNoteEl.className = "metric-sub ideal";
   } else {
     soilBadgeEl.className = "badge badge-non-ideal";
     soilBadgeEl.textContent = "Tidak Ideal";
-    soilNoteEl.textContent = "Tidak Sesuai Rentang Standar";
-    soilNoteEl.className = "card-status-note non-ideal";
+    soilNoteEl.textContent = "Standar: 20% - 30%";
+    soilNoteEl.className = "metric-sub non-ideal";
   }
 
   // Metric: Suhu Udara
-  document.getElementById("val-temperature").textContent = formatNumber(latest.suhuUdara);
+  document.getElementById("val-temperature").textContent = formatNumber(latest.suhuUdara, 1);
 
   // Metric: Kelembapan Udara
-  document.getElementById("val-humidity").textContent = formatNumber(latest.kelembapanUdara);
+  document.getElementById("val-humidity").textContent = formatNumber(latest.kelembapanUdara, 1);
 }
 
 // Inisialisasi & Update Grafik Line Chart
@@ -219,7 +261,7 @@ function updateCharts(readings) {
   if (!window.Chart) return;
 
   // Urutkan kronologis (terlama ke terbaru) untuk grafik
-  const chronological = [...readings].reverse().slice(-30); // Ambil 30 data poin terakhir
+  const chronological = [...(readings || [])].reverse().slice(-30);
 
   const labels = chronological.map((r) =>
     r.date.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
@@ -229,7 +271,7 @@ function updateCharts(readings) {
   const tempData = chronological.map((r) => (isNaN(r.suhuUdara) ? null : r.suhuUdara));
   const humData = chronological.map((r) => (isNaN(r.kelembapanUdara) ? null : r.kelembapanUdara));
 
-  let datasets = [];
+  const datasets = [];
 
   if (currentChartMode === "all" || currentChartMode === "ph") {
     datasets.push({
@@ -265,7 +307,7 @@ function updateCharts(readings) {
         borderColor: "#f59e0b",
         borderWidth: 2,
         tension: 0.3,
-        yAxisID: "y-ph", // Skala angka 0 - 50
+        yAxisID: "y-ph",
         pointRadius: 3,
       },
       {
@@ -305,7 +347,7 @@ function updateCharts(readings) {
             position: "top",
             labels: {
               boxWidth: 12,
-              font: { size: 12 },
+              font: { size: 11 },
             },
           },
           tooltip: {
@@ -318,13 +360,13 @@ function updateCharts(readings) {
         scales: {
           x: {
             grid: { display: false },
-            ticks: { font: { size: 11 } },
+            ticks: { font: { size: 10 } },
           },
           "y-ph": {
             type: "linear",
             position: "left",
             title: { display: true, text: "Nilai pH / Suhu (°C)" },
-            grid: { color: "#e2e8f0" },
+            grid: { color: "#e5e0d8" },
             suggestedMin: 0,
             suggestedMax: 14,
           },
@@ -348,7 +390,7 @@ function renderHistoryTable(readings) {
   tbody.innerHTML = "";
 
   if (!readings || readings.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="table-empty">Tidak ada data untuk rentang waktu yang dipilih.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="table-empty">Tidak ada data untuk tanggal yang dipilih.</td></tr>`;
     return;
   }
 
@@ -386,36 +428,43 @@ function renderHistoryTable(readings) {
       <td><strong>${timeStr}</strong></td>
       <td>${phBadge}</td>
       <td>${soilBadge}</td>
-      <td>${formatNumber(item.suhuUdara)} °C</td>
-      <td>${formatNumber(item.kelembapanUdara)} %</td>
+      <td>${formatNumber(item.suhuUdara, 1)} °C</td>
+      <td>${formatNumber(item.kelembapanUdara, 1)} %</td>
       <td>${statusBadge}</td>
     `;
     tbody.appendChild(tr);
   });
 }
 
-// Filter Riwayat berdasarkan Tanggal
+// Highlight tombol filter cepat yang aktif
+function setActiveQuickFilter(activeId) {
+  const ids = ["btn-filter-today", "btn-filter-yesterday"];
+  ids.forEach((id) => {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.classList.toggle("active-filter", id === activeId);
+    }
+  });
+}
+
+// Filter Riwayat (Grafik & Tabel) berdasarkan Tanggal
 function filterHistoryByDate(selectedDateStr) {
   if (!selectedDateStr) {
-    renderHistoryTable(allReadings);
-    return;
+    filteredReadings = allReadings;
+  } else {
+    filteredReadings = allReadings.filter((item) => {
+      return toLocalDateInputValue(item.date) === selectedDateStr;
+    });
   }
 
-  // Format yyyy-mm-dd
-  const filtered = allReadings.filter((item) => {
-    const itemYear = item.date.getFullYear();
-    const itemMonth = String(item.date.getMonth() + 1).padStart(2, "0");
-    const itemDay = String(item.date.getDate()).padStart(2, "0");
-    const itemDateStr = `${itemYear}-${itemMonth}-${itemDay}`;
-    return itemDateStr === selectedDateStr;
-  });
-
-  renderHistoryTable(filtered);
+  updateCharts(filteredReadings);
+  renderHistoryTable(filteredReadings);
 }
 
 // Ekspor Riwayat ke format CSV
 function exportToCSV() {
-  if (!allReadings || allReadings.length === 0) {
+  const dataToExport = filteredReadings.length > 0 ? filteredReadings : allReadings;
+  if (!dataToExport || dataToExport.length === 0) {
     alert("Belum ada data untuk diekspor!");
     return;
   }
@@ -433,15 +482,15 @@ function exportToCSV() {
     "Keterangan",
   ];
 
-  const rows = allReadings.map((r) => [
+  const rows = dataToExport.map((r) => [
     r.date.toISOString(),
     `"${r.date.toLocaleString("id-ID")}"`,
     formatNumber(r.ph),
     r.isPhIdeal ? "Ideal" : "Tidak Ideal",
     formatNumber(r.kelembapanTanah),
     r.isSoilIdeal ? "Ideal" : "Tidak Ideal",
-    formatNumber(r.suhuUdara),
-    formatNumber(r.kelembapanUdara),
+    formatNumber(r.suhuUdara, 1),
+    formatNumber(r.kelembapanUdara, 1),
     r.overallStatus,
     `"${r.overallDesc}"`,
   ]);
@@ -458,30 +507,220 @@ function exportToCSV() {
   document.body.removeChild(link);
 }
 
-// Polling Loop Utama
-async function syncData() {
-  try {
-    const readings = await fetchFirestoreReadings(100);
-    if (readings.length > 0) {
-      allReadings = readings;
-      const latest = readings[0];
-      updateDashboardUI(latest);
-      updateCharts(readings);
+// Muat data dari Firestore (1x saat awal buka, dan 1x setelah perintah Baca Data selesai)
+let hasLoadedInitial = false;
+let connectionStateInfo = {
+  state: "connecting",
+  title: "Menghubungkan...",
+  message: "Sedang menghubungkan ke Firebase Firestore...",
+  updatedAt: null,
+};
 
-      const dateInput = document.getElementById("history-date");
-      if (!dateInput.value) {
-        renderHistoryTable(allReadings);
+function setConnectionState(state, title, message) {
+  connectionStateInfo = {
+    state,
+    title,
+    message,
+    updatedAt: new Date(),
+  };
+
+  const indicatorBtn = document.getElementById("status-indicator-btn");
+  if (indicatorBtn) {
+    indicatorBtn.classList.remove("is-connecting", "is-connected", "is-error");
+    if (state === "connected") {
+      indicatorBtn.classList.add("is-connected");
+    } else if (state === "error") {
+      indicatorBtn.classList.add("is-error");
+    } else {
+      indicatorBtn.classList.add("is-connecting");
+    }
+    indicatorBtn.setAttribute("aria-label", `Status koneksi: ${title}`);
+    indicatorBtn.setAttribute("title", title);
+  }
+
+  const readBtn = document.getElementById("btn-read-data");
+  if (readBtn) {
+    readBtn.disabled = state !== "connected" || isReadingCommandActive;
+  }
+}
+
+function openStatusPopup() {
+  const dialog = document.getElementById("status-popup");
+  const dotEl = document.getElementById("status-popup-dot");
+  const titleEl = document.getElementById("status-popup-title");
+  const msgEl = document.getElementById("status-popup-message");
+  const timeEl = document.getElementById("status-popup-time");
+
+  if (!dialog) return;
+
+  dotEl.className = "status-dot";
+  if (connectionStateInfo.state === "connected") {
+    dotEl.classList.add("is-connected");
+  } else if (connectionStateInfo.state === "error") {
+    dotEl.classList.add("is-error");
+  } else {
+    dotEl.classList.add("is-connecting");
+  }
+
+  titleEl.textContent = connectionStateInfo.title;
+  msgEl.textContent = connectionStateInfo.message;
+  timeEl.textContent = connectionStateInfo.updatedAt
+    ? `Diperbarui: ${connectionStateInfo.updatedAt.toLocaleTimeString("id-ID")} WIB`
+    : "";
+
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+}
+
+async function syncData(forceLatestOnly = false, updateMetrics = false) {
+  setConnectionState(
+    "connecting",
+    "Menghubungkan...",
+    "Sedang mengambil data sensor dari Firebase Firestore...",
+  );
+
+  try {
+    const limit = (hasLoadedInitial && forceLatestOnly) ? 1 : (CONFIG.INITIAL_HISTORY_LIMIT || 50);
+    const readings = await fetchFirestoreReadings(limit);
+
+    if (readings.length > 0) {
+      if (!hasLoadedInitial) {
+        allReadings = readings;
+        hasLoadedInitial = true;
       } else {
-        filterHistoryByDate(dateInput.value);
+        const newest = readings[0];
+        const exists = allReadings.some((r) => r.id === newest.id);
+        if (!exists) {
+          allReadings.unshift(newest);
+          if (allReadings.length > 200) {
+            allReadings.pop();
+          }
+        }
       }
 
-      document.getElementById("connection-status").textContent = "Terhubung";
-      document.getElementById("status-dot").classList.add("active");
+      if (updateMetrics) {
+        updateDashboardUI(allReadings[0]);
+      }
+
+      const dateInput = document.getElementById("history-date");
+      filterHistoryByDate(dateInput.value);
+    } else if (!hasLoadedInitial) {
+      hasLoadedInitial = true;
+      if (updateMetrics) {
+        updateDashboardUI(null);
+      }
+      renderHistoryTable([]);
     }
+
+    setConnectionState(
+      "connected",
+      "Terhubung",
+      "Koneksi ke Firebase Firestore berhasil. Alat dalam kondisi siap (Standby).",
+    );
   } catch (err) {
-    console.error("Gagal sinkronisasi data:", err);
-    document.getElementById("connection-status").textContent = "Koneksi Terganggu";
-    document.getElementById("status-dot").classList.remove("active");
+    console.error("Gagal memuat data:", err);
+    if (err.status === 429) {
+      setConnectionState(
+        "error",
+        "Kuota Penuh (HTTP 429)",
+        "Batas pembacaan harian Firebase Firestore telah tercapai. Silakan tunggu hingga kuota direset atau coba muat ulang nanti.",
+      );
+    } else {
+      setConnectionState(
+        "error",
+        "Tidak Terhubung",
+        err.message || "Gagal menghubungi Firebase Firestore. Periksa koneksi internet Anda.",
+      );
+    }
+  }
+}
+
+// Kirim perintah baca ke Realtime Database (commands/alat/baca) dan dengarkan selesai via SSE (instan)
+async function triggerReadData() {
+  if (isReadingCommandActive) return;
+
+  const btn = document.getElementById("btn-read-data");
+
+  isReadingCommandActive = true;
+  btn.disabled = true;
+  btn.textContent = "Membaca Sensor...";
+  setConnectionState(
+    "connecting",
+    "Menghubungkan ke Alat...",
+    "Perintah baca data telah dikirim. Menunggu alat ESP32 selesai membaca sensor...",
+  );
+
+  const commandUrl = CONFIG.FIREBASE.COMMAND_URL;
+  let eventSource = null;
+  let timeoutId = null;
+
+  const cleanup = () => {
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+    isReadingCommandActive = false;
+    btn.textContent = "Baca Data";
+    btn.disabled = connectionStateInfo.state !== "connected";
+  };
+
+  try {
+    const putRes = await fetch(commandUrl, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(true),
+    });
+    if (!putRes.ok) {
+      throw new Error(`Gagal mengirim perintah: HTTP ${putRes.status}`);
+    }
+
+    await new Promise((resolve) => {
+      eventSource = new EventSource(commandUrl);
+
+      timeoutId = setTimeout(() => {
+        setConnectionState(
+          "error",
+          "Timeout (Alat Tidak Merespons)",
+          "Alat ESP32 tidak merespons dalam batas waktu yang ditentukan. Periksa koneksi WiFi atau daya alat.",
+        );
+        cleanup();
+        resolve();
+      }, CONFIG.COMMAND_TIMEOUT_MS);
+
+      eventSource.addEventListener("put", async (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload && payload.data === false) {
+            await syncData(true, true);
+            cleanup();
+            resolve();
+          }
+        } catch (parseErr) {
+          console.error("Gagal memproses event RTDB:", parseErr);
+        }
+      });
+
+      eventSource.onerror = () => {
+        setConnectionState(
+          "connecting",
+          "Menghubungkan Ulang...",
+          "Koneksi real-time ke alat terputus sementara. Sedang mencoba menyambung ulang...",
+        );
+      };
+    });
+  } catch (err) {
+    console.error("Gagal memicu pembacaan alat:", err);
+    setConnectionState(
+      "error",
+      "Gagal Memicu Alat",
+      err.message || "Terjadi kesalahan saat mengirim perintah ke alat ESP32.",
+    );
+    cleanup();
   }
 }
 
@@ -494,50 +733,135 @@ document.addEventListener("DOMContentLoaded", () => {
       toggleBtns.forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       currentChartMode = btn.getAttribute("data-mode");
-      if (allReadings.length > 0) {
-        updateCharts(allReadings);
-      }
+      updateCharts(filteredReadings.length > 0 || document.getElementById("history-date").value ? filteredReadings : allReadings);
     });
   });
 
   // Setup Date Filter
   const dateInput = document.getElementById("history-date");
   dateInput.addEventListener("change", (e) => {
-    filterHistoryByDate(e.target.value);
+    const val = e.target.value;
+    const todayStr = toLocalDateInputValue(new Date());
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    const yestStr = toLocalDateInputValue(yest);
+
+    if (!val) {
+      setActiveQuickFilter(null);
+    } else if (val === todayStr) {
+      setActiveQuickFilter("btn-filter-today");
+    } else if (val === yestStr) {
+      setActiveQuickFilter("btn-filter-yesterday");
+    } else {
+      setActiveQuickFilter(null);
+    }
+    filterHistoryByDate(val);
   });
 
   document.getElementById("btn-filter-today").addEventListener("click", () => {
-    const today = new Date();
-    const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, "0");
-    const dd = String(today.getDate()).padStart(2, "0");
-    dateInput.value = `${yyyy}-${mm}-${dd}`;
+    dateInput.value = toLocalDateInputValue(new Date());
+    setActiveQuickFilter("btn-filter-today");
     filterHistoryByDate(dateInput.value);
   });
 
   document.getElementById("btn-filter-yesterday").addEventListener("click", () => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    dateInput.value = `${yyyy}-${mm}-${dd}`;
+    dateInput.value = toLocalDateInputValue(d);
+    setActiveQuickFilter("btn-filter-yesterday");
     filterHistoryByDate(dateInput.value);
   });
 
-  document.getElementById("btn-filter-all").addEventListener("click", () => {
-    dateInput.value = "";
-    renderHistoryTable(allReadings);
+  // Setup Export & Read Data Buttons
+  document.getElementById("btn-export-csv").addEventListener("click", exportToCSV);
+  document.getElementById("btn-read-data").addEventListener("click", triggerReadData);
+
+  // Setup Status Indicator & Popup Modal
+  const statusPopup = document.getElementById("status-popup");
+  document.getElementById("status-indicator-btn").addEventListener("click", openStatusPopup);
+  document.getElementById("btn-close-popup").addEventListener("click", () => statusPopup.close());
+  document.getElementById("btn-ok-popup").addEventListener("click", () => statusPopup.close());
+  document.getElementById("btn-retry-sync").addEventListener("click", () => {
+    statusPopup.close();
+    syncData();
+  });
+  statusPopup.addEventListener("click", (e) => {
+    if (e.target === statusPopup) statusPopup.close();
   });
 
-  // Setup Export Button
-  document.getElementById("btn-export-csv").addEventListener("click", exportToCSV);
+  // Setup Resizable Desktop Columns
+  initColumnResizer();
 
-  // Initial Fetch & Start Polling
-  syncData();
-  pollingTimer = setInterval(() => {
-    if (!isPollingPaused) {
-      syncData();
-    }
-  }, CONFIG.POLLING_INTERVAL_MS);
+  // Pastikan matriks mulai dalam mode Standby setiap kali halaman dibuka/direfresh
+  setStandbyMetricsUI();
+
+  // Muat riwayat data awal untuk grafik & tabel saja (matriks tetap Standby hingga tombol Baca Data ditekan)
+  syncData(false, false);
 });
+
+// Pengaturan Resize Lebar Kolom Kiri/Kanan pada Mode Desktop
+function initColumnResizer() {
+  const layout = document.querySelector(".dashboard-layout");
+  const resizer = document.getElementById("column-resizer");
+  if (!layout || !resizer) return;
+
+  const STORAGE_KEY = "smtbm_left_col_pct";
+  const DEFAULT_PCT = 47;
+  const MIN_PCT = 30;
+  const MAX_PCT = 80;
+
+  let currentPct = DEFAULT_PCT;
+  const saved = parseFloat(localStorage.getItem(STORAGE_KEY));
+  if (!isNaN(saved) && saved >= MIN_PCT && saved <= MAX_PCT) {
+    currentPct = saved;
+    layout.style.setProperty("--left-col-width", `${currentPct}%`);
+  }
+
+  const applyPct = (pct) => {
+    currentPct = Math.min(MAX_PCT, Math.max(MIN_PCT, pct));
+    layout.style.setProperty("--left-col-width", `${currentPct.toFixed(2)}%`);
+    localStorage.setItem(STORAGE_KEY, currentPct.toFixed(2));
+  };
+
+  let isDragging = false;
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (window.innerWidth < 1024) return;
+    isDragging = true;
+    document.body.classList.add("is-resizing");
+    resizer.classList.add("is-resizing");
+    resizer.setPointerCapture(e.pointerId);
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+    const pct = (e.clientX / window.innerWidth) * 100;
+    applyPct(pct);
+  });
+
+  const stopDragging = () => {
+    if (!isDragging) return;
+    isDragging = false;
+    document.body.classList.remove("is-resizing");
+    resizer.classList.remove("is-resizing");
+  };
+
+  window.addEventListener("pointerup", stopDragging);
+  window.addEventListener("pointercancel", stopDragging);
+
+  // Klik ganda pada pemisah untuk mengembalikan ke lebar default (47%)
+  resizer.addEventListener("dblclick", () => {
+    applyPct(DEFAULT_PCT);
+  });
+
+  // Dukungan keyboard (Panah Kiri/Kanan)
+  resizer.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      applyPct(currentPct - 2);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      applyPct(currentPct + 2);
+    }
+  });
+}

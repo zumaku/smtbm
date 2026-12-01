@@ -1,44 +1,41 @@
 /* ==========================================================================
    SMTBM - Sistem Monitoring Tanah Batu Merah Stylesheet
-   Modern, Clean, Responsive & Accessible UI
+   2-Column Desktop Split Layout + Three.js 3D Visualization
    ========================================================================== */
 
 :root {
-  --font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  
+  --font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
   /* Primary & Accent colors */
-  --color-primary: #b4341c;       /* Brick red theme */
+  --color-primary: #b4341c;
   --color-primary-dark: #8c2512;
   --color-primary-light: #fef2f0;
-  
+
   /* Status Colors */
-  --color-ideal: #15803d;         /* Green */
+  --color-ideal: #15803d;
   --color-ideal-bg: #f0fdf4;
   --color-ideal-border: #bbf7d0;
-  
-  --color-non-ideal: #b91c1c;     /* Red */
+
+  --color-non-ideal: #b91c1c;
   --color-non-ideal-bg: #fef2f2;
   --color-non-ideal-border: #fecaca;
-  
-  --color-warning: #b45309;       /* Amber */
-  --color-warning-bg: #fffbeb;
-  
+
   /* Neutral surface colors */
-  --bg-page: #f8fafc;
-  --bg-card: #ffffff;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --border-color: #e2e8f0;
-  --border-hover: #cbd5e1;
-  
+  --bg-page: #ffffff;
+  --bg-card: #faf9f6;
+  --bg-white: #ffffff;
+  --text-primary: #1e1b18;
+  --text-secondary: #4a453f;
+  --text-muted: #78716c;
+  --border-color: #e5e0d8;
+  --border-hover: #d6cfc4;
+
   /* Shadows & Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
   --radius-lg: 14px;
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.03);
+  --shadow-card: 0 2px 6px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-hover: 0 6px 14px rgba(15, 23, 42, 0.07);
 }
 
 *, *::before, *::after {
@@ -55,29 +52,104 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+/* ==========================================================================
+   2-Column Desktop Layout (Resizable)
+   ========================================================================== */
+.dashboard-layout {
+  --left-col-width: 47%;
+  display: grid;
+  grid-template-columns: minmax(360px, var(--left-col-width)) 10px minmax(260px, 1fr);
+  min-height: 100vh;
 }
 
-/* Header */
-.app-header {
-  background-color: var(--bg-card);
-  border-bottom: 1px solid var(--border-color);
-  padding: 1rem 0;
+.left-panel {
+  padding: 1.5rem 1.75rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.column-resizer {
   position: sticky;
   top: 0;
-  z-index: 50;
-  box-shadow: var(--shadow-sm);
+  height: 100vh;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  user-select: none;
+  touch-action: none;
 }
 
-.header-inner {
+.column-resizer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background-color: var(--border-color);
+  transform: translateX(-50%);
+  transition: background-color 0.15s ease;
+}
+
+.resizer-grip {
+  position: relative;
+  width: 4px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: #d6cfc4;
+  transition: background-color 0.15s ease, height 0.15s ease, transform 0.15s ease;
+}
+
+.column-resizer:hover::before,
+.column-resizer.is-resizing::before {
+  background-color: var(--color-primary);
+  width: 2px;
+}
+
+.column-resizer:hover .resizer-grip,
+.column-resizer.is-resizing .resizer-grip {
+  background-color: var(--color-primary);
+  height: 58px;
+}
+
+body.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.is-resizing .viz-frame {
+  pointer-events: none;
+}
+
+.right-panel {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  background-color: #ffffff;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.viz-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+/* ==========================================================================
+   Panel Header (Logo & Connection)
+   ========================================================================== */
+.panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .brand-wrapper {
@@ -86,59 +158,190 @@ body {
   gap: 0.75rem;
 }
 
-.brand-icon {
+.brand-logo {
   width: 44px;
   height: 44px;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
-  color: #fff;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .brand-title {
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-size: 1.35rem;
+  font-weight: 800;
   color: var(--text-primary);
   line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .brand-subtitle {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   color: var(--text-muted);
 }
 
-.header-status {
+.header-actions {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
-.connection-pill {
+/* Tombol Baca Data yang lebih besar dan menonjol */
+.btn.btn-read-data {
+  background-color: var(--color-primary);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 0.7rem 1.55rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-primary-dark);
+  letter-spacing: 0.01em;
+}
+
+.btn.btn-read-data:hover:not(:disabled) {
+  background-color: var(--color-primary-dark);
+  transform: translateY(-1px);
+}
+
+.btn.btn-read-data:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn.btn-read-data:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn.btn-read-data.btn-sm {
+  font-size: 0.8rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+/* Indikator Status Koneksi (Hanya Titik Warna, Klik untuk Detail/Error) */
+.status-indicator-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.825rem;
-  font-weight: 500;
-  padding: 0.35rem 0.75rem;
-  border-radius: 9999px;
-  background-color: #f1f5f9;
-  color: var(--text-secondary);
+  justify-content: center;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  padding: 0;
+}
+
+.status-indicator-btn:hover {
+  transform: scale(1.06);
+  border-color: var(--border-hover);
 }
 
 .status-dot {
-  width: 8px;
-  height: 8px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background-color: #94a3b8;
+  background-color: #eab308;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-.status-dot.active {
+/* Kuning: Menghubungkan */
+.status-indicator-btn.is-connecting .status-dot,
+.status-dot.is-connecting {
+  background-color: #eab308;
+  box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.25);
+  animation: pulse-dot 1.4s infinite;
+}
+
+/* Hijau: Terhubung */
+.status-indicator-btn.is-connected .status-dot,
+.status-dot.is-connected {
   background-color: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
-  animation: pulse-dot 2s infinite;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22);
+  animation: pulse-dot 2.2s infinite;
+}
+
+/* Merah: Tidak Terhubung / Error */
+.status-indicator-btn.is-error .status-dot,
+.status-dot.is-error {
+  background-color: #ef4444;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.25);
+  animation: none;
+}
+
+/* Popup Detail Status / Error */
+.status-popup {
+  margin: auto;
+  width: min(92vw, 400px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-white);
+  padding: 1.25rem;
+  box-shadow: 0 20px 35px -8px rgba(15, 23, 42, 0.2);
+  color: var(--text-primary);
+}
+
+.status-popup::backdrop {
+  background-color: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(2px);
+}
+
+.status-popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.status-popup-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.status-popup-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.status-popup-close {
+  background: transparent;
+  border: none;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm);
+}
+
+.status-popup-close:hover {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.status-popup-message {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-top: 0.9rem;
+}
+
+.status-popup-time {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 0.5rem;
+}
+
+.status-popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.15rem;
 }
 
 @keyframes pulse-dot {
@@ -147,153 +350,218 @@ body {
   100% { transform: scale(0.95); opacity: 0.8; }
 }
 
-/* Banner Status Utama */
-.suitability-banner {
-  background-color: var(--bg-card);
-  border-radius: var(--radius-lg);
-  padding: 1.5rem;
-  margin-top: 1.5rem;
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-md);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1.25rem;
-  transition: all 0.3s ease;
-}
-
-.suitability-banner.ideal {
-  background-color: var(--color-ideal-bg);
-  border-color: var(--color-ideal-border);
-}
-
-.suitability-banner.non-ideal {
-  background-color: var(--color-non-ideal-bg);
-  border-color: var(--color-non-ideal-border);
-}
-
-.banner-left {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.banner-icon-box {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.75rem;
-  background-color: #f1f5f9;
-}
-
-.suitability-banner.ideal .banner-icon-box {
-  background-color: #dcfce7;
-  color: var(--color-ideal);
-}
-
-.suitability-banner.non-ideal .banner-icon-box {
-  background-color: #fee2e2;
-  color: var(--color-non-ideal);
-}
-
-.banner-title-label {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.banner-status-text {
-  font-size: 1.5rem;
-  font-weight: 800;
-  line-height: 1.2;
-}
-
-.suitability-banner.ideal .banner-status-text {
-  color: var(--color-ideal);
-}
-
-.suitability-banner.non-ideal .banner-status-text {
-  color: var(--color-non-ideal);
-}
-
-.banner-desc {
-  font-size: 0.9rem;
-  color: var(--text-secondary);
-  margin-top: 0.25rem;
-}
-
-.banner-meta {
-  text-align: right;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.banner-meta strong {
-  color: var(--text-primary);
-}
-
-/* Grid Cards Sensor */
-.sensor-grid {
+/* ==========================================================================
+   Section Matriks (Suitability Card + 4 Sensor Cards)
+   ========================================================================== */
+.metrics-section {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1.25rem;
-  margin-top: 1.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
 }
 
-.sensor-card {
+/* Card Status Kelayakan (2 Kolom Penuh) */
+.suitability-card {
+  grid-column: 1 / -1;
   background-color: var(--bg-card);
-  border-radius: var(--radius-lg);
-  padding: 1.25rem;
   border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-card);
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  position: relative;
+  align-items: center;
+  gap: 1.15rem;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.suitability-card.ideal {
+  border-color: var(--color-ideal-border);
+  background-color: #f9fcf9;
+}
+
+.suitability-card.non-ideal {
+  border-color: var(--color-non-ideal-border);
+  background-color: #fefafa;
+}
+
+/* Dimensi Kotak untuk Gambar Batu Bata Baik/Buruk */
+.brick-visual-box {
+  width: 112px;
+  height: 112px;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-sm);
   overflow: hidden;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  flex-shrink: 0;
+  border: 1px solid var(--border-color);
+  background-color: #2b2119;
 }
 
-.sensor-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+.brick-status-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center; /* Mentok kiri untuk kondisi baik/ideal */
+  display: block;
+  transition: object-position 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.card-top {
+.brick-status-img.is-bad {
+  object-position: right center; /* Mentok kanan untuk kondisi buruk/tidak ideal */
+}
+
+.suitability-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.suitability-top {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 0.75rem;
+  gap: 0.75rem;
 }
 
-.card-label-group {
+.suitability-label {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.suitability-time {
+  text-align: right;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.suitability-time strong {
+  display: block;
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.suitability-status {
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 0.2rem 0 0.45rem;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.suitability-card.ideal .suitability-status {
+  color: var(--color-ideal);
+}
+
+.suitability-card.non-ideal .suitability-status {
+  color: var(--color-non-ideal);
+}
+
+.suitability-desc {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* 4 Kartu Sensor Metrik */
+.metric-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 0.9rem 0.95rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.7rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.card-icon {
-  font-size: 1.25rem;
+.metric-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-hover);
 }
 
-.card-title {
-  font-size: 0.95rem;
+.metric-icon-box {
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.metric-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.metric-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.metric-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.metric-title {
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  margin-top: 0.15rem;
+}
+
+.metric-value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.metric-unit {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.metric-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 0.2rem;
+}
+
+.metric-sub.ideal {
+  color: var(--color-ideal);
+  font-weight: 600;
+}
+
+.metric-sub.non-ideal {
+  color: var(--color-non-ideal);
+  font-weight: 600;
 }
 
 .badge {
-  font-size: 0.725rem;
-  font-weight: 600;
-  padding: 0.2rem 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
   border-radius: 9999px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
 }
 
 .badge-ideal {
@@ -307,148 +575,53 @@ body {
 }
 
 .badge-neutral {
-  background-color: #f1f5f9;
+  background-color: #efeae2;
   color: var(--text-muted);
 }
 
-.card-value-display {
+/* ==========================================================================
+   Section Riwayat Pengambilan Data (Grafik & Tabel)
+   ========================================================================== */
+.history-wrapper {
   display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  margin: 0.5rem 0 0.75rem;
+  flex-direction: column;
+  gap: 0.85rem;
 }
 
-.card-value {
-  font-size: 2.25rem;
-  font-weight: 800;
-  color: var(--text-primary);
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-
-.card-unit {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.card-standard {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  background-color: #f8fafc;
-  padding: 0.35rem 0.6rem;
-  border-radius: var(--radius-sm);
-  border: 1px dashed var(--border-color);
-}
-
-.card-standard strong {
-  color: var(--text-secondary);
-}
-
-.card-status-note {
-  font-size: 0.825rem;
-  font-weight: 500;
-  margin-top: 0.5rem;
-}
-
-.card-status-note.ideal {
-  color: var(--color-ideal);
-}
-
-.card-status-note.non-ideal {
-  color: var(--color-non-ideal);
-}
-
-/* Charts Section */
-.charts-section {
-  background-color: var(--bg-card);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-sm);
-  margin-top: 1.5rem;
-  padding: 1.5rem;
-}
-
-.section-header {
+.history-header-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border-color);
+  gap: 0.75rem;
 }
 
-.section-title {
-  font-size: 1.15rem;
-  font-weight: 700;
+.section-heading {
+  font-size: 1.1rem;
+  font-weight: 800;
   color: var(--text-primary);
+}
+
+.date-picker-group {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.chart-controls {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.btn-toggle {
-  background-color: #f1f5f9;
-  border: 1px solid var(--border-color);
-  color: var(--text-secondary);
+.date-label {
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 0.4rem 0.8rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-toggle:hover {
-  background-color: #e2e8f0;
-}
-
-.btn-toggle.active {
-  background-color: var(--color-primary);
-  border-color: var(--color-primary);
-  color: #fff;
-}
-
-.chart-container-wrapper {
-  position: relative;
-  width: 100%;
-  height: 350px;
-}
-
-/* Riwayat & Table Section */
-.history-section {
-  background-color: var(--bg-card);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-sm);
-  margin-top: 1.5rem;
-  padding: 1.5rem;
-}
-
-.history-filters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
+  color: var(--text-secondary);
 }
 
 .input-date {
-  padding: 0.45rem 0.75rem;
+  padding: 0.35rem 0.65rem;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
-  font-size: 0.875rem;
+  font-size: 0.82rem;
   font-family: inherit;
   color: var(--text-primary);
-  background-color: #fff;
+  background-color: var(--bg-white);
 }
 
 .input-date:focus {
@@ -457,12 +630,26 @@ body {
   box-shadow: 0 0 0 2px rgba(180, 52, 28, 0.15);
 }
 
+.quick-filter-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.quick-filter-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.9rem;
-  font-size: 0.85rem;
+  gap: 0.35rem;
+  padding: 0.38rem 0.75rem;
+  font-size: 0.78rem;
   font-weight: 600;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -471,24 +658,92 @@ body {
   font-family: inherit;
 }
 
-.btn-primary {
-  background-color: var(--color-primary);
-  color: #fff;
-}
-
-.btn-primary:hover {
-  background-color: var(--color-primary-dark);
-}
-
 .btn-outline {
-  background-color: #fff;
+  background-color: var(--bg-white);
   border-color: var(--border-color);
   color: var(--text-secondary);
 }
 
 .btn-outline:hover {
-  background-color: #f8fafc;
+  background-color: var(--bg-card);
   border-color: var(--border-hover);
+}
+
+.btn-outline.active-filter {
+  background-color: var(--color-primary-light);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.btn-primary {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--color-primary-dark);
+  border-color: var(--color-primary-dark);
+}
+
+.btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Chart Card */
+.chart-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.chart-controls {
+  display: flex;
+  justify-content: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.btn-toggle {
+  background-color: #f1ede6;
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+
+.btn-toggle:hover {
+  background-color: #e7e1d7;
+}
+
+.btn-toggle.active {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.chart-container-wrapper {
+  position: relative;
+  width: 100%;
+  height: 270px;
+}
+
+/* Table Card */
+.table-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 0.85rem;
+  box-shadow: var(--shadow-card);
 }
 
 .table-responsive {
@@ -496,33 +751,39 @@ body {
   overflow-x: auto;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
+  background-color: var(--bg-white);
+  max-height: 380px;
+  overflow-y: auto;
 }
 
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: 0.8rem;
   text-align: left;
 }
 
 .data-table th {
-  background-color: #f8fafc;
-  color: var(--text-muted);
-  font-weight: 600;
-  padding: 0.75rem 1rem;
+  position: sticky;
+  top: 0;
+  background-color: #f7f4ee;
+  color: var(--text-secondary);
+  font-weight: 700;
+  padding: 0.65rem 0.75rem;
   border-bottom: 1px solid var(--border-color);
   white-space: nowrap;
+  z-index: 2;
 }
 
 .data-table td {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border-color);
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid #f1ede6;
   color: var(--text-primary);
   white-space: nowrap;
 }
 
 .data-table tbody tr:hover {
-  background-color: #f1f5f9;
+  background-color: #faf8f4;
 }
 
 .data-table tbody tr:last-child td {
@@ -531,17 +792,16 @@ body {
 
 .table-empty {
   text-align: center;
-  padding: 2.5rem 1rem;
+  padding: 2rem 1rem;
   color: var(--text-muted);
 }
 
 /* Footer */
 .app-footer {
-  margin-top: 3rem;
-  padding-top: 1.5rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--border-color);
   text-align: center;
-  font-size: 0.825rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
 }
 
@@ -554,18 +814,56 @@ body {
   text-decoration: underline;
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 768px) {
-  .header-inner {
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+@media (max-width: 1023px) {
+  .dashboard-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .column-resizer {
+    display: none;
+  }
+
+  .right-panel {
+    position: relative;
+    height: 460px;
+    border-top: 1px solid var(--border-color);
+  }
+}
+
+@media (max-width: 600px) {
+  .left-panel {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .header-actions {
+    width: 100%;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+  }
+
+  .metrics-section {
+    grid-template-columns: 1fr;
+  }
+
+  .suitability-card {
     flex-direction: column;
     align-items: flex-start;
   }
-  
-  .banner-meta {
-    text-align: left;
+
+  .brick-visual-box {
+    width: 100px;
+    height: 100px;
   }
-  
-  .chart-container-wrapper {
-    height: 280px;
+
+  .suitability-top {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .suitability-time {
+    text-align: left;
   }
 }

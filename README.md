@@ -20,20 +20,23 @@ Sistem ini adalah sistem IoT untuk monitoring kelayakan sebuah tanah untuk dijad
 
 - Stack: HTML5, CSS3, JavaScript (Vanilla ES6+)
 - Visualisasi: Chart.js
-- Database: Firebase (Firestore REST API)
+- Database: Firebase Realtime Database (perintah instan via SSE) + Cloud Firestore (riwayat data hasil ukur)
 - Hosting: GitHub Pages
 
 ## Logika Sistem
 
-1. Koneksi ke WiFi. Buildin LED ESP32 menyala, menandakan koneksi berhasil.
-2. Membaca nilai pH (senro pH), kelembapan tanah (sensor YL-69), dan kelembapan & suhu udara (DHT22).
-3. Mengirim nilai pH, kelembapan tanah (satuan persentase), dan kelembapan (satuan persentase) serta suhu udara ke FireStore. Delay waktu pembacaan 3 detik.
-4. Menampilkan data pH, kelembapan udara, kelembapan tanah, dan kelembapan serta suhu pada website. Menampilkan NaN jika nilai tidak valid.
-5. Mengkondisikan kelembapan tanah pada rentang 20%-30% dan pH tanah pada rentang 6,0-7,0. Proses ini terjadi di website.
-6. Jika pengkondisian berada di dalam rentan, maka menampilkan status Ideal dengan keterangan "Sesuai Rentang Standar".
-7. Jika pengkondisian berada di luar rentan, maka menampilkan status Tidak Ideal dengan keterangan "Tidak Sesuai Rentang Standar"
-8. Website juga menampilkan keterangan waktu data terakhir serta menampilkan grafik line chart untuk tiap nilai.
-9. User bisa melihat riwayat di hari-hari sebelumnya.
+1. Koneksi ke WiFi. Built-in LED ESP32 menyala, menandakan koneksi berhasil.
+2. Alat berada dalam mode standby dan membuka koneksi streaming (SSE) ke node `commands/alat/baca` di Firebase Realtime Database agar responsif secara instan.
+3. Saat website dibuka, website hanya memuat data riwayat satu kali dari Firestore (tidak melakukan polling data secara terus-menerus).
+4. User menancapkan probe sensor ke tanah, lalu mengklik tombol **Baca Data** pada website.
+5. Website mengirim perintah `true` ke `commands/alat/baca` di Realtime Database dan mendengarkan penyelesaiannya secara real-time via EventSource (SSE).
+6. Alat menerima event perubahan secara instan, menutup stream sementara, lalu membaca nilai pH tanah, kelembapan tanah (YL-69), serta kelembapan & suhu udara (DHT22) secara bertahap hingga seluruh data stabil.
+7. Setelah semua data stabil, alat mengirim hasilnya ke koleksi `readings` di Cloud Firestore, mereset `commands/alat/baca` menjadi `false` di Realtime Database, lalu kembali membuka stream standby.
+8. Website menerima sinyal `false` secara instan, mengambil 1 data terbaru dari Firestore, dan menampilkannya pada dashboard (menampilkan `NaN` jika nilai tidak valid), beserta waktu data terakhir dan grafik line chart.
+9. Website mengkondisikan kelembapan tanah pada rentang 20%-30% dan pH tanah pada rentang 6,0-7,0:
+   - Jika berada di dalam rentang, menampilkan status **Ideal** dengan keterangan `"Sesuai Rentang Standar"`.
+   - Jika berada di luar rentang, menampilkan status **Tidak Ideal** dengan keterangan `"Tidak Sesuai Rentang Standar"`.
+10. User bisa melihat riwayat pembacaan di hari-hari sebelumnya.
 
 ## Menjalankan & Deployment Website
 

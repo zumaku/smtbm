@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <DHT.h>
 #include <time.h>
@@ -24,6 +25,8 @@
 #define PH_ADC_MIN_TANCAP 50  // Di bawah ini berarti probe pH masih di udara / belum menancap
 #define PH_BATAS_STABIL   1   // Maksimum selisih ADC pH (10-bit) antar siklus (1 ADC ≈ 0.04 pH)
 #define YL69_BATAS_STABIL 25  // Maksimum selisih ADC YL-69 (12-bit) antar siklus (25 ADC ≈ 0.7%)
+
+WiFiClientSecure streamClient;
 
 DHT dht(PIN_DHT, DHT_TYPE);
 
@@ -78,7 +81,7 @@ void isolasi_yl69() {
 }
 
 void hitung_ph() {
-  static int adc_sebelumnya = -100;
+  int adc_sebelumnya = -100;
   isolasi_yl69();
 
   analogReadResolution(10);        // Skala 10-bit (0 - 1023)
@@ -114,7 +117,7 @@ void hitung_ph() {
 }
 
 void baca_kelembapan_tanah() {
-  static int adc_sebelumnya = -1000;
+  int adc_sebelumnya = -1000;
   analogReadResolution(12); // Skala 12-bit (0 - 4095)
 
   while (true) {
@@ -151,8 +154,8 @@ void baca_kelembapan_tanah() {
 }
 
 void baca_dht() {
-  static float suhu_sebelumnya = NAN;
-  static float hum_sebelumnya = NAN;
+  float suhu_sebelumnya = NAN;
+  float hum_sebelumnya = NAN;
 
   while (true) {
     float h = dht.readHumidity();
@@ -219,6 +222,71 @@ void kirim_firestore() {
   http.end();
 }
 
+bool buka_stream_rtdb() {
+  if (WiFi.status() != WL_CONNECTED) {
+    koneksi_wifi();
+  }
+
+  streamClient.stop();
+  // shortcut: memakai setInsecure() agar tidak perlu memelihara root CA certificate di flash ESP32
+  streamClient.setInsecure();
+  if (!streamClient.connect(RTDB_HOST, 443)) {
+    Serial.println("[RTDB] Gagal terhubung ke stream, mencoba lagi...");
+    return false;
+  }
+
+  streamClient.print(
+    String("GET /commands/alat/baca.json HTTP/1.1\r\n") +
+    "Host: " + RTDB_HOST + "\r\n" +
+    "Accept: text/event-stream\r\n" +
+    "Connection: keep-alive\r\n\r\n"
+  );
+
+  // Lewati header HTTP response hingga baris kosong
+  unsigned long t = millis();
+  while (streamClient.connected() && millis() - t < 5000) {
+    String line = streamClient.readStringUntil('\n');
+    if (line == "\r" || line.length() == 0) {
+      Serial.println("[STANDBY] Stream RTDB aktif. Menunggu perintah 'Baca Data'...");
+      return true;
+    }
+  }
+  return false;
+}
+
+bool cek_stream_perintah_baca() {
+  if (!streamClient.connected()) {
+    buka_stream_rtdb();
+    return false;
+  }
+
+  while (streamClient.available()) {
+    String line = streamClient.readStringUntil('\n');
+    line.trim();
+    if (line.startsWith("data:") &&
+        (line.indexOf("\"data\":true") >= 0 || line.indexOf("\"data\": true") >= 0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void set_status_perintah_rtdb(bool baca) {
+  if (WiFi.status() != WL_CONNECTED) {
+    koneksi_wifi();
+  }
+
+  HTTPClient http;
+  String url = String("https://") + RTDB_HOST + "/commands/alat/baca.json";
+  http.begin(url);
+  http.addHeader("Content-Type", "application/json");
+  int http_code = http.PUT(baca ? "true" : "false");
+  if (http_code <= 0) {
+    Serial.printf("Reset perintah RTDB gagal: %s\n", http.errorToString(http_code).c_str());
+  }
+  http.end();
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -234,9 +302,19 @@ void setup() {
   dht.begin();
   koneksi_wifi();
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  buka_stream_rtdb();
 }
 
 void loop() {
+  if (!cek_stream_perintah_baca()) {
+    delay(20); // Responsif instan (<50ms) tanpa membebani CPU maupun kuota
+    return;
+  }
+
+  // Tutup stream sementara untuk membebaskan RAM TLS saat kirim ke Firestore & RTDB
+  streamClient.stop();
+
+  Serial.println("[PERINTAH DITERIMA] Memulai pembacaan sensor bertahap...");
   hitung_ph();
   baca_kelembapan_tanah();
   baca_dht();
@@ -247,5 +325,6 @@ void loop() {
   );
 
   kirim_firestore();
-  delay(1000); // Delay pembacaan 3 detik sesuai spesifikasi
+  set_status_perintah_rtdb(false);
+  buka_stream_rtdb();
 }

@@ -77,21 +77,8 @@
     <!-- Wadah Label Komponen 3D -->
     <div id="labels-container" class="fixed inset-0 pointer-events-none overflow-hidden z-10"></div>
 
-    <!-- Header Judul Minimalis (Kiri Atas) -->
-    <header class="fixed top-4 left-4 z-20 pointer-events-none max-w-xs sm:max-w-sm">
-        <div class="bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-2xl px-4 py-3 pointer-events-auto">
-            <div class="flex items-center gap-2.5">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <h1 class="text-sm sm:text-base font-semibold text-slate-800 tracking-tight">Sistem Sensor Tanah IoT</h1>
-            </div>
-            <p class="text-xs text-slate-500 mt-1 leading-relaxed">
-                Geser untuk memutar, gulir untuk zoom, atau klik komponen untuk melihat detail.
-            </p>
-        </div>
-    </header>
-
-    <!-- Kartu Detail Komponen saat Diklik (Kanan Atas) -->
-    <aside id="info-card" class="fixed top-4 right-4 z-30 w-72 sm:w-80 bg-white/90 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-2xl p-4 opacity-0 pointer-events-none translate-y-2 fade-slide">
+    <!-- Kartu Detail Komponen saat Diklik (Kiri Bawah) -->
+    <aside id="info-card" class="fixed bottom-4 left-4 z-30 w-72 sm:w-80 bg-white border border-slate-200 shadow-lg rounded-2xl p-4 opacity-0 pointer-events-none translate-y-2 fade-slide">
         <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-2">
                 <span id="info-dot" class="w-3 h-3 rounded-full bg-sky-500"></span>
@@ -107,41 +94,23 @@
         <div id="info-wires" class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5"></div>
     </aside>
 
-    <!-- Panel Kontrol Interaktif (Bawah Tengah) -->
-    <nav aria-label="Kontrol 3D" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[94vw] sm:w-auto max-w-3xl">
-        <div class="bg-white/85 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-2xl px-3 py-2.5 flex flex-wrap items-center justify-center gap-2">
-            <!-- Preset Kamera -->
-            <div class="flex items-center bg-slate-100/90 p-1 rounded-xl gap-1">
-                <button data-cam="iso" class="cam-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-white text-slate-900 shadow-sm transition-all">
-                    Isometrik
-                </button>
-                <button data-cam="front" class="cam-btn px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition-all">
-                    Depan
-                </button>
-                <button data-cam="top" class="cam-btn px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition-all">
-                    Atas
-                </button>
-            </div>
+    <!-- Panel Kontrol Interaktif (Sudut Kanan Atas) -->
+    <nav aria-label="Kontrol 3D" class="fixed top-4 right-4 z-20">
+        <div class="bg-white border border-slate-200 shadow-sm rounded-2xl px-2.5 py-2 flex flex-wrap items-center justify-end gap-1.5">
+            <button id="toggle-xray" aria-pressed="true" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-all flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                Transparan Tanah
+            </button>
 
-            <div class="hidden sm:block w-px h-6 bg-slate-200"></div>
+            <button id="toggle-anim" aria-pressed="true" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                Animasi
+            </button>
 
-            <!-- Toggle Fitur -->
-            <div class="flex flex-wrap items-center justify-center gap-1.5">
-                <button id="toggle-xray" aria-pressed="true" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-all flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-sky-500"></span>
-                    Transparansi Tanah
-                </button>
-
-                <button id="toggle-anim" aria-pressed="true" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    Animasi
-                </button>
-
-                <button id="toggle-labels" aria-pressed="false" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-slate-300"></span>
-                    Label Komponen
-                </button>
-            </div>
+            <button id="toggle-labels" aria-pressed="false" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+                Label Komponen
+            </button>
         </div>
     </nav>
 
@@ -163,9 +132,9 @@
 
         const componentMetadata = {
             probe: {
-                title: 'Sensor Probe Logam (Level & Suhu)',
+                title: 'Sensor pH Tanah',
                 color: '#f97316',
-                desc: 'Kotak housing tahan air dengan kuping pemasangan dan batang probe logam perak yang menembus genangan air hingga lapisan dalam tanah basah untuk membaca suhu/level air.',
+                desc: 'Kotak housing tahan air dengan kuping pemasangan dan batang probe logam perak yang menembus genangan air hingga lapisan dalam tanah basah untuk mengukur tingkat keasaman (pH) tanah.',
                 wires: [
                     { label: 'Hitam (GND)', bg: '#222222', text: '#ffffff' },
                     { label: 'Oranye (Sinyal/VCC)', bg: '#e87d2e', text: '#ffffff' }
@@ -173,17 +142,17 @@
                 anchor: new THREE.Vector3(-0.95, 2.75, 1.45)
             },
             moisture: {
-                title: 'Sensor Kelembapan Tanah',
+                title: 'Sensor Kelembapan Tanah (YL-69)',
                 color: '#7b5cd6',
-                desc: 'Sensor garpu dua cabang (2-prong) berlapis emas yang tertancap di tepi genangan air untuk mendeteksi kadar kelembapan tanah secara real-time.',
+                desc: 'Probe sensor kelembapan tanah YL-69 berbentuk garpu dua cabang (2-prong) yang tertancap di tanah basah. Hanya 2 kabel (VCC & GND) yang keluar menuju probe karena modul pembaca data (komparator) diletakkan secara aman di dalam Kotak Kontrol Utama (kotak hitam).',
                 wires: [
-                    { label: 'Ungu (AO/DO)', bg: '#7b5cd6', text: '#ffffff' },
-                    { label: 'Biru (VCC/GND)', bg: '#4a90e2', text: '#ffffff' }
+                    { label: 'Ungu (VCC)', bg: '#7b5cd6', text: '#ffffff' },
+                    { label: 'Biru (GND)', bg: '#4a90e2', text: '#ffffff' }
                 ],
                 anchor: new THREE.Vector3(0.65, 1.35, 2.05)
             },
             dht22: {
-                title: 'Sensor Udara DHT22',
+                title: 'Sensor DHT22',
                 color: '#ef4444',
                 desc: 'Modul sensor suhu dan kelembapan udara digital berwarna putih dengan kisi ventilasi, terpasang tegak di atas area tanah kering.',
                 wires: [
@@ -194,23 +163,14 @@
                 anchor: new THREE.Vector3(-0.55, 2.45, -2.05)
             },
             enclosure: {
-                title: 'Kotak Kontrol Utama (Enclosure)',
+                title: 'Kotak Kontrol Utama',
                 color: '#334155',
-                desc: 'Kotak proyek hitam matte tempat mikrokontroler berada. Seluruh 7 kabel dari ketiga sensor bermuara rapi ke port sisi kiri-depan kotak ini.',
+                desc: 'Kotak proyek hitam matte tahan air yang melindungi mikrokontroler serta modul pembaca data (komparator) untuk sensor YL-69. Seluruh 7 kabel dari ketiga sensor bermuara rapi ke port sisi kiri-depan kotak ini.',
                 wires: [
-                    { label: '7 Jalur Kabel Terhubung', bg: '#334155', text: '#ffffff' }
+                    { label: '7 Jalur Kabel Terhubung', bg: '#334155', text: '#ffffff' },
+                    { label: 'Modul Pembaca YL-69 di Dalam', bg: '#7b5cd6', text: '#ffffff' }
                 ],
                 anchor: new THREE.Vector3(1.65, 1.25, -1.05)
-            },
-            puddle: {
-                title: 'Genangan Air & Tanah Basah',
-                color: '#38bdf8',
-                desc: 'Zona irigasi aktif dengan genangan air dangkal, kelembapan tinggi, dan pertumbuhan rumput hijau dibandingkan zona tanah kering di sisi kanan-belakang.',
-                wires: [
-                    { label: 'Zona Basah (Kiri-Depan)', bg: '#6b4c35', text: '#ffffff' },
-                    { label: 'Zona Kering (Kanan-Belakang)', bg: '#d2a679', text: '#1e293b' }
-                ],
-                anchor: new THREE.Vector3(-0.3, 0.25, 0.75)
             }
         };
 
@@ -552,7 +512,6 @@
             rippleRing.renderOrder = 4;
             puddleGroup.add(rippleRing);
 
-            tagInteractive(puddleGroup, 'puddle');
             envGroup.add(puddleGroup);
 
             // 3) Tetesan Air 3D di dekat sensor kelembapan tanah
@@ -1117,7 +1076,7 @@
             Object.entries(componentMetadata).forEach(([key, data]) => {
                 const el = document.createElement('button');
                 el.type = 'button';
-                el.className = 'floating-label bg-white/92 backdrop-blur-sm border border-slate-200 shadow-md rounded-full px-3 py-1.5 text-[11px] font-semibold text-slate-700 flex items-center gap-1.5 opacity-0 pointer-events-none';
+                el.className = 'floating-label bg-white border border-slate-200 shadow-sm rounded-full px-3 py-1.5 text-[11px] font-semibold text-slate-800 flex items-center gap-1.5 opacity-0 pointer-events-none';
                 el.innerHTML = `<span class="label-dot" style="background:${data.color}"></span><span>${data.title}</span>`;
                 el.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -1196,27 +1155,6 @@
         };
 
         function setupUI() {
-            // Tombol preset kamera
-            const camBtns = document.querySelectorAll('.cam-btn');
-            camBtns.forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const presetKey = btn.dataset.cam;
-                    const preset = cameraPresets[presetKey];
-                    if (!preset) return;
-
-                    appState.targetCamPos = preset.pos.clone();
-                    appState.targetControlsLookAt = preset.target.clone();
-                    appState.isTransitioningCam = true;
-
-                    camBtns.forEach((b) => {
-                        b.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
-                        b.classList.add('text-slate-600');
-                    });
-                    btn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
-                    btn.classList.remove('text-slate-600');
-                });
-            });
-
             // Toggle Transparansi Tanah
             const xrayBtn = document.getElementById('toggle-xray');
             xrayBtn.addEventListener('click', () => {
