@@ -2,6 +2,8 @@
 
 Sistem ini adalah sistem IoT untuk monitoring kelayakan sebuah tanah untuk dijadikan bahan batu merah.
 
+![Tampilan Dashboard SMTBM](./snapshot.png)
+
 ## Output
 
 - Alat Monitoring Tanah
@@ -19,11 +21,14 @@ Sistem ini adalah sistem IoT untuk monitoring kelayakan sebuah tanah untuk dijad
 ### Website
 
 - Stack: HTML5, CSS3, JavaScript (Vanilla ES6+)
-- Visualisasi: Chart.js
+- Visualisasi: Chart.js (grafik riwayat) & Three.js (visualisasi 3D sistem sensor)
+- Fitur: Tombol **Baca Data** (*on-demand*), filter riwayat per tanggal, dan ekspor data ke CSV
 - Database: Firebase Realtime Database (perintah instan via SSE) + Cloud Firestore (riwayat data hasil ukur)
 - Hosting: GitHub Pages
 
 ## Logika Sistem
+
+Diagram alur terpisah untuk alat dan website tersedia di [FLOWCHART.md](./FLOWCHART.md).
 
 1. Koneksi ke WiFi. Built-in LED ESP32 menyala, menandakan koneksi berhasil.
 2. Alat berada dalam mode standby dan membuka koneksi streaming (SSE) ke node `commands/alat/baca` di Firebase Realtime Database agar responsif secara instan.
