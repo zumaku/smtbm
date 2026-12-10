@@ -78,8 +78,8 @@ flowchart LR
 ### A. Sensor pH Tanah + Modul DMS (*Data Measurement System*)
 | Pin / Kabel Modul DMS | Hubungkan ke ESP32 | Keterangan |
 | :--- | :--- | :--- |
-| Kabel Sinyal Analog (**Biru / Hijau**) | **GPIO 34** | Membaca output analog pH (`PIN_PH_TANAH`, resolusi 10-bit). |
-| Kabel Kontrol DMS (**Ungu / Kuning**) | **GPIO 14** | Active-LOW (`LOW` saat proses ukur pH, `HIGH` saat standby). |
+| Kabel Sinyal Analog (**Biru / Hijau**) | **GPIO 14** | Membaca output analog pH (`PIN_PH_TANAH`, resolusi 10-bit). |
+| Kabel Kontrol DMS (**Ungu / Kuning**) | **GPIO 34** | Active-LOW (`LOW` saat proses ukur pH, `HIGH` saat standby). |
 | Kabel Daya **VCC (Merah)** | **VIN (5V)** atau **3V3** | Sesuaikan dengan spesifikasi tegangan modul DMS yang digunakan. |
 | Kabel **GND (Hitam)** | **GND** | Terhubung ke ground utama ESP32. |
 

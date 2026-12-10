@@ -579,6 +579,95 @@ body.is-resizing .viz-frame {
   color: var(--text-muted);
 }
 
+/* Skeleton Loader saat proses pembacaan sensor berlangsung */
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.metrics-section.is-loading .suitability-card {
+  border-color: var(--border-color);
+  background-color: var(--bg-card);
+}
+
+.metrics-section.is-loading .brick-visual-box,
+.metrics-section.is-loading .metric-icon-box,
+.metrics-section.is-loading .suitability-time strong,
+.metrics-section.is-loading .suitability-status,
+.metrics-section.is-loading .suitability-desc,
+.metrics-section.is-loading .badge,
+.metrics-section.is-loading .metric-value,
+.metrics-section.is-loading .metric-sub {
+  background: linear-gradient(90deg, #eae4db 25%, #f5f2ec 50%, #eae4db 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  color: transparent !important;
+  user-select: none;
+  border-color: transparent;
+}
+
+.metrics-section.is-loading .brick-status-img,
+.metrics-section.is-loading .metric-icon-img,
+.metrics-section.is-loading .metric-unit {
+  opacity: 0;
+}
+
+.metrics-section.is-loading .metric-icon-box {
+  border-radius: 10px;
+}
+
+.metrics-section.is-loading .suitability-time strong {
+  min-width: 115px;
+  height: 14px;
+  margin-top: 0.2rem;
+  border-radius: 5px;
+}
+
+.metrics-section.is-loading .suitability-status {
+  width: 140px;
+  max-width: 70%;
+  height: 30px;
+  border-radius: 8px;
+  margin: 0.3rem 0 0.55rem;
+}
+
+.metrics-section.is-loading .suitability-desc {
+  width: 88%;
+  height: 14px;
+  border-radius: 5px;
+}
+
+.metrics-section.is-loading .badge {
+  min-width: 46px;
+}
+
+.metrics-section.is-loading .metric-value {
+  width: 74px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.metrics-section.is-loading .metric-sub {
+  width: 78%;
+  height: 11px;
+  border-radius: 4px;
+  margin-top: 0.35rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metrics-section.is-loading .brick-visual-box,
+  .metrics-section.is-loading .metric-icon-box,
+  .metrics-section.is-loading .suitability-time strong,
+  .metrics-section.is-loading .suitability-status,
+  .metrics-section.is-loading .suitability-desc,
+  .metrics-section.is-loading .badge,
+  .metrics-section.is-loading .metric-value,
+  .metrics-section.is-loading .metric-sub {
+    animation: none;
+    background: #eae4db;
+  }
+}
+
 /* ==========================================================================
    Section Riwayat Pengambilan Data (Grafik & Tabel)
    ========================================================================== */

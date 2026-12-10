@@ -115,6 +115,14 @@ async function fetchFirestoreReadings(pageSize = 50) {
   return data.documents.map(parseFirestoreDoc);
 }
 
+// Toggle skeleton loader pada section matriks saat proses pembacaan sensor berlangsung
+function setMetricsLoading(isLoading) {
+  const section = document.querySelector(".metrics-section");
+  if (!section) return;
+  section.classList.toggle("is-loading", isLoading);
+  section.setAttribute("aria-busy", String(isLoading));
+}
+
 // Set tampilan matriks ke mode Standby (saat halaman baru dibuka / direfresh)
 function setStandbyMetricsUI() {
   const banner = document.getElementById("suitability-banner");
@@ -645,6 +653,7 @@ async function triggerReadData() {
   isReadingCommandActive = true;
   btn.disabled = true;
   btn.textContent = "Membaca Sensor...";
+  setMetricsLoading(true);
   setConnectionState(
     "connecting",
     "Menghubungkan ke Alat...",
@@ -665,6 +674,7 @@ async function triggerReadData() {
       timeoutId = null;
     }
     isReadingCommandActive = false;
+    setMetricsLoading(false);
     btn.textContent = "Baca Data";
     btn.disabled = connectionStateInfo.state !== "connected";
   };
