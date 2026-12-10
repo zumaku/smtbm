@@ -7,6 +7,7 @@ const CONFIG = {
     API_KEY: "AIzaSyDd9nMVWz22_-AmSR0DZAVsdOAnrUt3b7Q",
     COLLECTION: "readings",
     BASE_URL: "https://firestore.googleapis.com/v1/projects/smtbm-de9b2/databases/(default)/documents/readings",
+    SETTINGS_URL: "https://firestore.googleapis.com/v1/projects/smtbm-de9b2/databases/(default)/documents/settings/thresholds",
     COMMAND_URL: "https://smtbm-de9b2-default-rtdb.asia-southeast1.firebasedatabase.app/commands/alat/baca.json"
   },
   THRESHOLDS: {

@@ -9,6 +9,85 @@ let filteredReadings = [];
 let chartInstance = null;
 let currentChartMode = "all";
 let isReadingCommandActive = false;
+let hasFreshMetricsReading = false;
+
+// State rentang standar aktif (default dari config.js, disinkronkan dengan Firestore settings/thresholds)
+let activeThresholds = {
+  phMin: CONFIG.THRESHOLDS.PH.MIN,
+  phMax: CONFIG.THRESHOLDS.PH.MAX,
+  soilMin: CONFIG.THRESHOLDS.SOIL_MOISTURE.MIN,
+  soilMax: CONFIG.THRESHOLDS.SOIL_MOISTURE.MAX,
+};
+
+function formatCompactNumber(val, decimals = 1) {
+  const num = Number(val);
+  if (isNaN(num)) return "NaN";
+  return Number.isInteger(num) ? String(num) : num.toFixed(decimals);
+}
+
+function getPhRangeLabel() {
+  return `${Number(activeThresholds.phMin).toFixed(1)} - ${Number(activeThresholds.phMax).toFixed(1)}`;
+}
+
+function getSoilRangeLabel() {
+  return `${formatCompactNumber(activeThresholds.soilMin)}% - ${formatCompactNumber(activeThresholds.soilMax)}%`;
+}
+
+// Evaluasi kelayakan satu item pembacaan berdasarkan rentang aktif
+function evaluateReading(item, thresholds = activeThresholds) {
+  const isPhValid = !isNaN(item.ph);
+  const isSoilValid = !isNaN(item.kelembapanTanah);
+
+  const isPhIdeal = isPhValid && item.ph >= thresholds.phMin && item.ph <= thresholds.phMax;
+  const isSoilIdeal =
+    isSoilValid &&
+    item.kelembapanTanah >= thresholds.soilMin &&
+    item.kelembapanTanah <= thresholds.soilMax;
+
+  let overallStatus = "Belum Ada Data";
+  let overallDesc = "-";
+  let isOverallIdeal = false;
+
+  if (isPhValid && isSoilValid) {
+    if (isPhIdeal && isSoilIdeal) {
+      overallStatus = "Ideal";
+      overallDesc = "Sesuai Rentang Standar";
+      isOverallIdeal = true;
+    } else {
+      overallStatus = "Tidak Ideal";
+      overallDesc = "Tidak Sesuai Rentang Standar";
+      isOverallIdeal = false;
+    }
+  } else {
+    overallStatus = "Data Tidak Lengkap";
+    overallDesc = "Sensor belum menghasilkan nilai valid (NaN)";
+  }
+
+  item.isPhIdeal = isPhIdeal;
+  item.isSoilIdeal = isSoilIdeal;
+  item.isOverallIdeal = isOverallIdeal;
+  item.overallStatus = overallStatus;
+  item.overallDesc = overallDesc;
+  return item;
+}
+
+// Terapkan rentang terbaru ke seluruh data di memori, matriks, dan tabel (0 extra Firestore reads)
+function applyThresholdsToUI() {
+  for (let i = 0; i < allReadings.length; i++) {
+    evaluateReading(allReadings[i], activeThresholds);
+  }
+
+  if (hasFreshMetricsReading && allReadings.length > 0) {
+    updateDashboardUI(allReadings[0]);
+  } else {
+    setStandbyMetricsUI();
+  }
+
+  const dateInput = document.getElementById("history-date");
+  if (allReadings.length > 0) {
+    filterHistoryByDate(dateInput ? dateInput.value : "");
+  }
+}
 
 // Format Angka atau NaN
 function formatNumber(val, decimals = 2) {
@@ -54,36 +133,7 @@ function parseFirestoreDoc(doc) {
     dateObj = new Date();
   }
 
-  // Evaluasi Kelayakan
-  const isPhValid = !isNaN(ph);
-  const isSoilValid = !isNaN(kelembapanTanah);
-
-  const isPhIdeal = isPhValid && ph >= CONFIG.THRESHOLDS.PH.MIN && ph <= CONFIG.THRESHOLDS.PH.MAX;
-  const isSoilIdeal =
-    isSoilValid &&
-    kelembapanTanah >= CONFIG.THRESHOLDS.SOIL_MOISTURE.MIN &&
-    kelembapanTanah <= CONFIG.THRESHOLDS.SOIL_MOISTURE.MAX;
-
-  let overallStatus = "Belum Ada Data";
-  let overallDesc = "-";
-  let isOverallIdeal = false;
-
-  if (isPhValid && isSoilValid) {
-    if (isPhIdeal && isSoilIdeal) {
-      overallStatus = "Ideal";
-      overallDesc = "Sesuai Rentang Standar";
-      isOverallIdeal = true;
-    } else {
-      overallStatus = "Tidak Ideal";
-      overallDesc = "Tidak Sesuai Rentang Standar";
-      isOverallIdeal = false;
-    }
-  } else {
-    overallStatus = "Data Tidak Lengkap";
-    overallDesc = "Sensor belum menghasilkan nilai valid (NaN)";
-  }
-
-  return {
+  return evaluateReading({
     id: doc.name ? doc.name.split("/").pop() : Math.random().toString(36).substring(7),
     date: dateObj,
     timestamp: dateObj.getTime(),
@@ -91,12 +141,71 @@ function parseFirestoreDoc(doc) {
     kelembapanTanah,
     suhuUdara,
     kelembapanUdara,
-    isPhIdeal,
-    isSoilIdeal,
-    isOverallIdeal,
-    overallStatus,
-    overallDesc,
+  });
+}
+
+// Ambil rentang standar dari Firestore (settings/thresholds), fallback ke default config.js
+async function fetchThresholds() {
+  if (!CONFIG.FIREBASE.SETTINGS_URL) return;
+  try {
+    const url = `${CONFIG.FIREBASE.SETTINGS_URL}?key=${CONFIG.FIREBASE.API_KEY}`;
+    const response = await fetch(url);
+    if (response.status === 404) {
+      return; // Dokumen belum dibuat, tetap pakai default
+    }
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const doc = await response.json();
+    const f = doc.fields || {};
+    const readNum = (field) => {
+      if (!field) return NaN;
+      if ("doubleValue" in field) return parseFloat(field.doubleValue);
+      if ("integerValue" in field) return parseFloat(field.integerValue);
+      return NaN;
+    };
+
+    const phMin = readNum(f.ph_min);
+    const phMax = readNum(f.ph_max);
+    const soilMin = readNum(f.soil_min);
+    const soilMax = readNum(f.soil_max);
+
+    if (
+      !isNaN(phMin) && !isNaN(phMax) && phMin >= 0 && phMax <= 14 && phMin < phMax &&
+      !isNaN(soilMin) && !isNaN(soilMax) && soilMin >= 0 && soilMax <= 100 && soilMin < soilMax
+    ) {
+      activeThresholds = { phMin, phMax, soilMin, soilMax };
+      applyThresholdsToUI();
+    }
+  } catch (err) {
+    console.warn("Gagal memuat rentang standar dari Firestore, menggunakan default:", err);
+  }
+}
+
+// Simpan rentang standar baru ke Firestore (PATCH membuat dokumen otomatis jika belum ada)
+async function saveThresholdsToFirestore(newThresholds) {
+  const url = `${CONFIG.FIREBASE.SETTINGS_URL}?key=${CONFIG.FIREBASE.API_KEY}`;
+  const payload = {
+    fields: {
+      ph_min: { doubleValue: newThresholds.phMin },
+      ph_max: { doubleValue: newThresholds.phMax },
+      soil_min: { doubleValue: newThresholds.soilMin },
+      soil_max: { doubleValue: newThresholds.soilMax },
+      updated_at: { integerValue: String(Math.floor(Date.now() / 1000)) },
+    },
   };
+
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const err = new Error(`Gagal menyimpan ke Firestore: HTTP ${response.status}`);
+    err.status = response.status;
+    throw err;
+  }
 }
 
 // Fetch data terbaru dari Firestore
@@ -141,7 +250,7 @@ function setStandbyMetricsUI() {
   phBadgeEl.className = "badge badge-neutral";
   phBadgeEl.textContent = "-";
   const phNoteEl = document.getElementById("note-ph");
-  phNoteEl.textContent = "Standar: 6.0 - 7.0";
+  phNoteEl.textContent = `Standar: ${getPhRangeLabel()}`;
   phNoteEl.className = "metric-sub";
 
   document.getElementById("val-soil").textContent = "--";
@@ -149,7 +258,7 @@ function setStandbyMetricsUI() {
   soilBadgeEl.className = "badge badge-neutral";
   soilBadgeEl.textContent = "-";
   const soilNoteEl = document.getElementById("note-soil");
-  soilNoteEl.textContent = "Standar: 20% - 30%";
+  soilNoteEl.textContent = `Standar: ${getSoilRangeLabel()}`;
   soilNoteEl.className = "metric-sub";
 
   document.getElementById("val-temperature").textContent = "--";
@@ -191,7 +300,7 @@ function updateDashboardUI(latest) {
     brickImg.classList.remove("is-bad");
     bannerStatusText.textContent = "Ideal";
     bannerDesc.textContent =
-      `Sesuai Rentang Standar (pH ${formatNumber(latest.ph)} (standar 6.0-7.0) & kelembapan tanah ${formatNumber(latest.kelembapanTanah)}% (standar 20%-30%)).`;
+      `Sesuai Rentang Standar (pH ${formatNumber(latest.ph)} (standar ${getPhRangeLabel()}) & kelembapan tanah ${formatNumber(latest.kelembapanTanah)}% (standar ${getSoilRangeLabel()})).`;
   } else if (latest.overallStatus === "Tidak Ideal") {
     banner.classList.add("non-ideal");
     brickImg.classList.add("is-bad");
@@ -199,10 +308,10 @@ function updateDashboardUI(latest) {
 
     const alasan = [];
     if (!latest.isPhIdeal) {
-      alasan.push(`pH ${formatNumber(latest.ph)} (standar 6.0-7.0)`);
+      alasan.push(`pH ${formatNumber(latest.ph)} (standar ${getPhRangeLabel()})`);
     }
     if (!latest.isSoilIdeal) {
-      alasan.push(`kelembapan tanah ${formatNumber(latest.kelembapanTanah)}% (standar 20%-30%)`);
+      alasan.push(`kelembapan tanah ${formatNumber(latest.kelembapanTanah)}% (standar ${getSoilRangeLabel()})`);
     }
     bannerDesc.textContent = `Tidak Sesuai Rentang Standar (${alasan.join(" & ")}).`;
   } else {
@@ -230,7 +339,7 @@ function updateDashboardUI(latest) {
   } else {
     phBadgeEl.className = "badge badge-non-ideal";
     phBadgeEl.textContent = "Tidak Ideal";
-    phNoteEl.textContent = "Standar: 6.0 - 7.0";
+    phNoteEl.textContent = `Standar: ${getPhRangeLabel()}`;
     phNoteEl.className = "metric-sub non-ideal";
   }
 
@@ -253,7 +362,7 @@ function updateDashboardUI(latest) {
   } else {
     soilBadgeEl.className = "badge badge-non-ideal";
     soilBadgeEl.textContent = "Tidak Ideal";
-    soilNoteEl.textContent = "Standar: 20% - 30%";
+    soilNoteEl.textContent = `Standar: ${getSoilRangeLabel()}`;
     soilNoteEl.className = "metric-sub non-ideal";
   }
 
@@ -608,6 +717,7 @@ async function syncData(forceLatestOnly = false, updateMetrics = false) {
       }
 
       if (updateMetrics) {
+        hasFreshMetricsReading = true;
         updateDashboardUI(allReadings[0]);
       }
 
@@ -799,15 +909,121 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target === statusPopup) statusPopup.close();
   });
 
+  // Setup Settings Modal (Rentang Standar pH & Kelembapan Tanah)
+  initSettingsModal();
+
   // Setup Resizable Desktop Columns
   initColumnResizer();
 
   // Pastikan matriks mulai dalam mode Standby setiap kali halaman dibuka/direfresh
   setStandbyMetricsUI();
 
-  // Muat riwayat data awal untuk grafik & tabel saja (matriks tetap Standby hingga tombol Baca Data ditekan)
+  // Muat rentang standar & riwayat data awal secara paralel (matriks tetap Standby hingga tombol Baca Data ditekan)
+  fetchThresholds();
   syncData(false, false);
 });
+
+// Modal Pengaturan Rentang Standar Kualitas Tanah
+function initSettingsModal() {
+  const dialog = document.getElementById("settings-popup");
+  const openBtn = document.getElementById("btn-open-settings");
+  const closeBtn = document.getElementById("btn-close-settings");
+  const cancelBtn = document.getElementById("btn-cancel-settings");
+  const resetBtn = document.getElementById("btn-reset-settings");
+  const saveBtn = document.getElementById("btn-save-settings");
+  const form = document.getElementById("settings-form");
+  const errorEl = document.getElementById("settings-error");
+
+  const inputPhMin = document.getElementById("input-ph-min");
+  const inputPhMax = document.getElementById("input-ph-max");
+  const inputSoilMin = document.getElementById("input-soil-min");
+  const inputSoilMax = document.getElementById("input-soil-max");
+
+  if (!dialog || !openBtn || !form) return;
+
+  const showError = (msg) => {
+    if (!msg) {
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+    } else {
+      errorEl.hidden = false;
+      errorEl.textContent = msg;
+    }
+  };
+
+  const populateInputs = (t) => {
+    inputPhMin.value = t.phMin;
+    inputPhMax.value = t.phMax;
+    inputSoilMin.value = t.soilMin;
+    inputSoilMax.value = t.soilMax;
+  };
+
+  openBtn.addEventListener("click", () => {
+    populateInputs(activeThresholds);
+    showError("");
+    if (!dialog.open) dialog.showModal();
+  });
+
+  closeBtn.addEventListener("click", () => dialog.close());
+  cancelBtn.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    populateInputs({
+      phMin: CONFIG.THRESHOLDS.PH.MIN,
+      phMax: CONFIG.THRESHOLDS.PH.MAX,
+      soilMin: CONFIG.THRESHOLDS.SOIL_MOISTURE.MIN,
+      soilMax: CONFIG.THRESHOLDS.SOIL_MOISTURE.MAX,
+    });
+    showError("");
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("");
+
+    const phMin = parseFloat(inputPhMin.value);
+    const phMax = parseFloat(inputPhMax.value);
+    const soilMin = parseFloat(inputSoilMin.value);
+    const soilMax = parseFloat(inputSoilMax.value);
+
+    if ([phMin, phMax, soilMin, soilMax].some((v) => isNaN(v))) {
+      showError("Semua kolom rentang wajib diisi dengan angka yang valid.");
+      return;
+    }
+    if (phMin < 0 || phMax > 14 || phMin >= phMax) {
+      showError("Rentang pH harus di antara 0–14 dan nilai minimum lebih kecil dari maksimum.");
+      return;
+    }
+    if (soilMin < 0 || soilMax > 100 || soilMin >= soilMax) {
+      showError("Rentang kelembapan harus di antara 0%–100% dan nilai minimum lebih kecil dari maksimum.");
+      return;
+    }
+
+    const nextThresholds = { phMin, phMax, soilMin, soilMax };
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyimpan...";
+
+    try {
+      await saveThresholdsToFirestore(nextThresholds);
+      activeThresholds = nextThresholds;
+      applyThresholdsToUI();
+      dialog.close();
+    } catch (err) {
+      console.error("Gagal menyimpan rentang standar:", err);
+      showError(
+        err.status === 403
+          ? "Akses ditolak Firestore (HTTP 403). Pastikan Rules mengizinkan write pada settings/thresholds."
+          : err.message || "Gagal menyimpan pengaturan ke Firestore.",
+      );
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Simpan";
+    }
+  });
+}
 
 // Pengaturan Resize Lebar Kolom Kiri/Kanan pada Mode Desktop
 function initColumnResizer() {
